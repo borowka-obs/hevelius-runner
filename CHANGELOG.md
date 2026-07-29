@@ -1,31 +1,16 @@
 # Hevelius Runner Changelog
 
-0.3.0 (unreleased)
+0.3.0 (2026-07-29)
 
-- New `night-plan` command (OS-12): fetches the plan for `api.scope_id` from
-  `GET /api/night-plan`, caches it under `paths.night_plan_cache_dir` (default
-  `cache/night-plan`, 14 days kept) and prints it; `--date`, `--strategy`, `--explain`,
-  and `--offline` (print the cached plan without contacting the backend). If the backend
-  can't be reached, the cached plan for that night is used instead
-- Fixed `get_night_plan` for the current backend API: it read the `tasks` key, which the
-  night plan API rewrite (backend OS-4) replaced with `items`; it now also sends the night
-  `date`, which it previously ignored
-- `run` fetches the night plan once per night (with the same cache fallback) instead of
-  every minute, and labels nights by the NINA "local time - 12h" rule
-- `projects` command renamed to `project`; `project list` and `project view` now render
-  compact, table-based, color-aware output with RA/Dec in sexagesimal notation and
+- Basic installation script that makes it easier to use
+- Mass rename implemented (`hevelius-runner volumes rename "SUBSTRING1" "SUBSTRING2"`)
+- Exclude patterns - specified files or directories can be excluded from the volumes handling.
+- `projects` command renamed to `project`
+- `project list` and `project view` now render compact, table-based, color-aware output
+  with RA/Dec in sexagesimal notation and
   expanded scope name/ID for `project view`
 - Volumes and file monitor support PixInsight/NINA XISF (``.xisf``) in addition to FITS
 - Image discovery/header reading centralized in ``image_formats`` (extensible for future types)
-- Exclude patterns - specified files or directories can be excluded from the volumes handling.
-- Mass rename implemented (`hevelius-runner volumes rename "SUBSTRING1" "SUBSTRING2"`)
-- Fixed `FileNotFoundError` in `volumes --sanity-files` / `-d` / `-l` on case-sensitive
-  filesystems (e.g. some network/NAS mounts): file paths used for FITS/XISF header
-  reads are no longer lowercased via `normcase` before opening the file
-- `volumes` file scanning (`-d`, `-l`, `--sanity-files`) no longer aborts the whole run
-  if a single file fails to process (e.g. unreadable/corrupt FITS/XISF file): the file
-  is now marked `[failed]` and processing continues with the remaining files, with a
-  summary warning printed once the batch is done
 
 0.2.0 (2026-04-28)
 
