@@ -6,10 +6,10 @@
   matching master bias/dark/flat from `processing.calibration.masters_dir`, plate solves
   (WCS already in the header, ASTAP, or astrometry.net `solve-field`), extracts sources
   with SEP and writes the full source list with the WCS to `<frame>.cat.fits` next to the
-  image (or under `processing.catalog_dir`). The frame summary goes to
-  `POST /api/tasks/{task_id}/analysis` and the gzipped catalogue to
-  `PUT /api/tasks/{task_id}/analysis/catalog` (backend schema v28). `--no-upload` runs it
-  offline. New `processing:` config section; new dependencies `numpy`, `sep`.
+  image (or under `processing.catalog_dir`). Only the frame summary goes to
+  `POST /api/tasks/{task_id}/analysis` (backend schema v28); `--catalog-upload` also sends
+  the gzipped catalogue. `--no-upload` runs it offline. Siril/PixInsight float masters
+  normalized to [0, 1] are rescaled to 16-bit ADU. New `processing:` config section; new dependencies `numpy`, `sep`.
 - `projects` command renamed to `project`; `project list` and `project view` now render
   compact, table-based, color-aware output with RA/Dec in sexagesimal notation and
   expanded scope name/ID for `project view`

@@ -474,8 +474,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     process_parser.add_argument("--no-upload", action="store_true", help="Only write catalogue files; do not contact the backend.")
     process_parser.add_argument(
-        "--no-catalog-upload", action="store_true",
-        help="Upload only the frame summary, not the catalogue file.",
+        "--catalog-upload", action="store_true",
+        help="Also upload the gzipped catalogue file (default: only the frame summary).",
     )
     repo_parser.add_argument('-f', "--file", help="Check one specific image file (FITS or XISF)", type=str)
     repo_parser.add_argument("-l", "--list", help="Check image files listed in a text file (one path per line)", type=str)

@@ -29,6 +29,11 @@ processing:
   work_dir: 'C:\astro\hevelius-work'
   # Where <frame>.cat.fits source catalogues go (default: next to each image).
   # catalog_dir: 'D:\astro\catalogs'
+  # Also upload each catalogue (gzipped, ~1-10 MB/frame) to the backend. Off by default:
+  # bandwidth is limited and the linker reads the local files.
+  upload_catalog: false
+  # Clock accuracy recorded with each frame, seconds (Windows NTP: ~1 s is a fair guess).
+  time_err_s: 1.0
   calibration:
     # Scanned recursively; masters matched to lights by size, binning, gain, offset,
     # temperature, exposure (darks) and filter (flats).

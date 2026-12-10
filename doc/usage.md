@@ -123,8 +123,12 @@ For each frame it:
    and frame summary in the primary header, one table row per source in the `SOURCES`
    extension;
 6. uploads the frame summary (mid-exposure time from `DATE-AVG`, or `DATE-OBS` +
-   exposure/2; solution; FWHM; source count) and the gzipped catalogue to the backend.
-   `--no-catalog-upload` sends only the summary.
+   exposure/2; solution; FWHM; source count) to the backend. The catalogue itself stays
+   on the observatory PC, where the moving-object linker reads it; `--catalog-upload`
+   (or `processing.upload_catalog: true`) also sends a gzipped copy.
+
+Master frames from Siril or PixInsight saved as 32-bit float in the [0, 1] range are
+rescaled to 16-bit ADU automatically, so they match NINA's lights.
 
 See the `processing:` section of `config/config.yaml.example` for all settings.
 

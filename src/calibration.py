@@ -19,7 +19,10 @@ Calibration (CMOS, no dark-flats):
 * dark with a different exposure and a bias: ``light - bias - (dark - bias) * t_light / t_dark``
 * only bias: ``light - bias``
 * flat: ``light / (flat / median(flat))``. Master flats are assumed to be already
-  calibrated (WBPP does this). Set ``flat_subtract_bias: true`` if they are not.
+  calibrated (Siril and WBPP do this). Set ``flat_subtract_bias: true`` if they are not.
+
+Siril / PixInsight 32-bit float masters normalized to [0, 1] are rescaled to 16-bit
+ADU on load (:func:`load_image`), so they can be applied to NINA's 16-bit lights.
 """
 
 from __future__ import annotations
@@ -37,6 +40,9 @@ from image_formats import image_files_in_dir, normalize_extension, read_header
 logger = logging.getLogger(__name__)
 
 BIAS, DARK, FLAT, LIGHT = "bias", "dark", "flat", "light"
+
+ADU_MAX = 65535.0
+NORMALIZED_MAX = 1.5  # float images with no pixel above this are treated as [0, 1] normalized
 
 
 def load_image(path: str) -> Tuple[np.ndarray, Mapping[str, Any]]:
@@ -57,7 +63,14 @@ def load_image(path: str) -> Tuple[np.ndarray, Mapping[str, Any]]:
             header = hdul[0].header.copy()
     if data is None or data.ndim != 2:
         raise ValueError(f"{path}: expected a 2-D monochrome image")
-    return np.ascontiguousarray(data, dtype=np.float32), header
+    out = np.ascontiguousarray(data, dtype=np.float32)
+    # Siril and PixInsight save 32-bit float images normalized to [0, 1]; bring them to
+    # the 16-bit ADU scale of NINA lights so masters and lights can be combined.
+    if np.issubdtype(data.dtype, np.floating):
+        peak = float(np.nanmax(out)) if out.size else 0.0
+        if 0.0 < peak <= NORMALIZED_MAX:
+            out *= np.float32(ADU_MAX)
+    return out, header
 
 
 def frame_type(header: Mapping[str, Any], path: str = "") -> Optional[str]:

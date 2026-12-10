@@ -113,6 +113,17 @@ def test_master_matching_and_calibration(tmp_path):
     assert out[5, 5] == pytest.approx(1130.0 - 100.0 - 30.0 * 2)
 
 
+def test_normalized_float_master_is_rescaled(tmp_path):
+    # Siril writes 32-bit float masters in [0, 1].
+    p = _write(tmp_path / "master_dark.fits", np.full(SHAPE, 0.002, np.float32),
+               _light_header(IMAGETYP="Master Dark"))
+    data, _ = calibration.load_image(p)
+    assert data[0, 0] == pytest.approx(0.002 * 65535, rel=1e-5)
+    # 16-bit and un-normalized float data are left alone.
+    p2 = _write(tmp_path / "light.fits", np.full(SHAPE, 1234, np.uint16), _light_header())
+    assert calibration.load_image(p2)[0][0, 0] == 1234.0
+
+
 def test_calibrate_without_masters():
     lib = calibration.MasterLibrary()
     light = calibration.FrameInfo.from_header("l.fits", _light_header())
@@ -309,7 +320,7 @@ def test_cli_process_uploads(tmp_path, runner_mod, capsys, monkeypatch, fail):
     client = FakeClient(fail_catalog=fail)
     monkeypatch.setattr(cmd_process, "_require_api", lambda cm: (0, client))
     monkeypatch.setattr(cmd_process, "get_task_by_filename", lambda c, name: (77, name))
-    rc = runner_mod.main(["-c", str(cfg), "volumes", "process", "-f", str(img)])
+    rc = runner_mod.main(["-c", str(cfg), "volumes", "process", "-f", str(img), "--catalog-upload"])
     cat = tmp_path / "light.cat.fits"
     if fail:
         assert rc == 1
@@ -323,3 +334,13 @@ def test_cli_process_uploads(tmp_path, runner_mod, capsys, monkeypatch, fail):
     assert sent["catalog_path"] == str(cat)
     assert "wcs" in sent and "mid_time_jd" in sent
     assert client.catalogs[77] == str(cat)
+
+
+def test_cli_process_summary_only_by_default(tmp_path, runner_mod, monkeypatch):
+    img, cfg = _cli_setup(tmp_path)
+    client = FakeClient()
+    monkeypatch.setattr(cmd_process, "_require_api", lambda cm: (0, client))
+    monkeypatch.setattr(cmd_process, "get_task_by_filename", lambda c, name: (77, name))
+    assert runner_mod.main(["-c", str(cfg), "volumes", "process", "-f", str(img)]) == 0
+    assert 77 in client.analysis
+    assert client.catalogs == {}

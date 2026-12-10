@@ -9,9 +9,10 @@ Per frame:
 4. extract sources (:mod:`source_extract`)
 5. write the full source list to ``<image stem>.cat.fits`` (:mod:`catalog`)
 6. find the frame's task and upload the frame summary
-   (``POST /api/tasks/{task_id}/analysis``) and, unless ``--no-catalog-upload``,
-   the gzipped catalogue (``PUT /api/tasks/{task_id}/analysis/catalog``) for the
-   backend's moving-object linker
+   (``POST /api/tasks/{task_id}/analysis``); with ``--catalog-upload`` (or
+   ``processing.upload_catalog: true``) also the gzipped catalogue
+   (``PUT /api/tasks/{task_id}/analysis/catalog``). Off by default: the
+   moving-object linker runs on the observatory PC and reads the sidecar files.
 
 ``--no-upload`` stops after step 5 and needs no backend.
 """
@@ -103,6 +104,7 @@ def process_frame(
         "runner_version": VERSION,
         "extractor": _extractor_name(),
         "mid_time_jd": mid_exposure_jd(header, info.exptime),
+        "time_err_s": cfg.get("time_err_s"),
     }
 
     cal_cfg = cfg.get("calibration") or {}
@@ -197,7 +199,8 @@ def cmd_volumes_process(cm: ConfigManager, args) -> int:
     work_dir = os.path.expanduser(os.path.expandvars(str(work_dir)))
     cat_dir = cfg.get("catalog_dir")
     cat_dir = os.path.expanduser(os.path.expandvars(str(cat_dir))) if cat_dir else None
-    upload_catalog = not args.no_catalog_upload
+    # Off by default: bandwidth from the observatory is limited and the linker runs on site.
+    upload_catalog = bool(args.catalog_upload or cfg.get("upload_catalog"))
 
     done = skipped = failed = 0
     total = len(paths)
