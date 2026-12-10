@@ -46,6 +46,7 @@ from script_executor import ScriptExecutor
 from nina_controller import NINAController
 from version import get_version
 from cmd_volumes import cmd_volumes
+from cmd_process import cmd_volumes_process
 from cmd_telescope import cmd_telescope_list, cmd_telescope_set
 from cmd_doctor import cmd_doctor
 from cmd_projects import cmd_projects
@@ -450,6 +451,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Replacement text for each match in the basename.",
     )
     _add_volumes_path_args(rename_parser)
+    process_parser = volumes_sub.add_parser(
+        "process",
+        help="Calibrate, plate solve and extract sources from light frames; upload detections to the backend.",
+    )
+    process_parser.add_argument("-f", "--file", help="Process one image file.", type=str)
+    process_parser.add_argument("-l", "--list", help="Process files listed in a text file (one path per line).", type=str)
+    process_parser.add_argument("-d", "--dir", help="Process all supported image files recursively under this directory.", type=str)
+    process_parser.add_argument(
+        "-a", "--all-files", action="store_true",
+        help="Process files in all configured paths.volumes (default when no -f/-l/-d).",
+    )
+    process_parser.add_argument("--force", action="store_true", help="Re-process frames the backend already has results for.")
+    process_parser.add_argument(
+        "--solver", choices=["astap", "astrometry.net", "header"],
+        help="Override processing.solver.engine.",
+    )
+    process_parser.add_argument(
+        "--allow-unsolved", action="store_true",
+        help="Keep going when plate solving fails (detections are stored without RA/Dec).",
+    )
+    process_parser.add_argument("--no-upload", action="store_true", help="Do not contact the backend (use with --csv).")
+    process_parser.add_argument("--csv", metavar="DIR", help="Also write detections to DIR/<frame>.csv.")
     repo_parser.add_argument('-f', "--file", help="Check one specific image file (FITS or XISF)", type=str)
     repo_parser.add_argument("-l", "--list", help="Check image files listed in a text file (one path per line)", type=str)
     repo_parser.add_argument("-d", "--dir",   help="Check all supported image files (FITS/XISF) recursively in this directory", type=str)
@@ -504,6 +527,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if command == "project":
         return cmd_projects(cm, args)
     if args.command == "volumes":
+        if getattr(args, "volumes_cmd", None) == "process":
+            return cmd_volumes_process(cm, args)
         return cmd_volumes(cm, args)  # see cmd_volumes.py
 
     parser.print_help()

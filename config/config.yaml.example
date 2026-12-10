@@ -23,6 +23,30 @@ paths:
       nickname: live
     - path: 'D:\astro\fits-archive'
 
+# Frame processing for `volumes process` (calibrate -> plate solve -> extract sources).
+processing:
+  # Scratch directory for solver files (default: system temp dir).
+  work_dir: 'C:\astro\hevelius-work'
+  calibration:
+    # Scanned recursively; masters matched to lights by size, binning, gain, offset,
+    # temperature, exposure (darks) and filter (flats).
+    masters_dir: 'C:\astro\masters'
+    temp_tolerance: 2.0        # degC
+    flat_subtract_bias: false  # true if master flats are not already calibrated
+  solver:
+    engine: astap              # astap | astrometry.net | header
+    astap_path: 'C:\Program Files\astap\astap_cli.exe'
+    # solve_field_path: solve-field
+    # pixscale: 1.55           # arcsec/px; default from XPIXSZ/FOCALLEN headers
+    search_radius: 30          # deg around the header RA/DEC
+    timeout: 120               # seconds per frame
+  extraction:
+    threshold: 5.0             # sigma above background
+    min_area: 5                # pixels
+    aperture_fwhm: 1.5         # aperture radius in units of median FWHM
+    max_sources: 0             # 0 = keep all
+  upload_chunk: 20000          # detections per API request (max 50000)
+
 nina:
   executable_path: C:/usr/NINA/nina.exe
 

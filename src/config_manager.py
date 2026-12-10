@@ -80,6 +80,11 @@ class ConfigManager:
             return {}
         return dict(self.raw.get("scripts") or {})
 
+    def get_processing_config(self) -> Dict[str, Any]:
+        if not self.loaded or not self.raw:
+            return {}
+        return dict(self.raw.get("processing") or {})
+
     def redacted_copy(self) -> Dict[str, Any]:
         """Deep copy of raw config with secrets masked (for display)."""
         if not self.raw:

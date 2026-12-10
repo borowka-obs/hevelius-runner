@@ -10,3 +10,5 @@ pip-system-certs  # Needed for requests to not complain about SSL certificate
 
 astropy
 xisf>=0.9.5
+numpy
+sep>=1.4  # source extraction for `volumes process`

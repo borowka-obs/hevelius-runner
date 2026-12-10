@@ -93,6 +93,35 @@ paths:
 If a discovered file path matches any pattern, that file is ignored completely
 and is not processed (no header read, no task/project updates).
 
+## Processing frames (calibrate, plate solve, extract sources)
+
+`volumes process` turns light frames into source lists stored in the backend. It is the
+first step of the asteroid search pipeline.
+
+```
+hevelius-runner volumes process -d y:\astro\2026-06-12       # one night
+hevelius-runner volumes process -f y:\astro\M31_L_0001.fits  # one frame
+hevelius-runner volumes process -a                            # all configured volumes
+hevelius-runner volumes process -d y:\astro\x --no-upload --csv C:\tmp\det   # offline test
+```
+
+For each frame it:
+
+1. finds the frame's task in the backend (run `volumes -a --tasks` first; frames without
+   a task are skipped) and skips frames already processed unless `--force` is given;
+2. subtracts the matching master dark (or bias + scaled dark) and divides by the matching
+   master flat from `processing.calibration.masters_dir`. Masters are matched by size,
+   binning, gain, offset, temperature, exposure (darks) and filter (flats). Frame types come
+   from `IMAGETYP` (NINA, PixInsight WBPP) or `bias`/`dark`/`flat` in the file name;
+3. plate solves: a WCS already in the header is used as is; otherwise ASTAP (default) or
+   astrometry.net `solve-field` is run with the header RA/DEC and pixel scale as hints
+   (`--solver` overrides the engine; `--allow-unsolved` keeps going without RA/Dec);
+4. extracts sources with SEP: position, RA/Dec, aperture flux and instrumental magnitude,
+   FWHM, shape, peak, SNR and flags (`0x1000` marks saturated sources);
+5. uploads the frame summary and all detections, in chunks of `processing.upload_chunk`.
+
+See the `processing:` section of `config/config.yaml.example` for all settings.
+
 ## Run
 
 **WARNING**: This command is outdated and likely no longer works.
