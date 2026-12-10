@@ -282,8 +282,8 @@ def describe(wcs: WCS, width: int, height: int) -> Dict[str, Any]:
             if isinstance(value, (bool, int, float, str)):
                 keywords[card.keyword] = value
     return {
-        "ra": ra,
-        "decl": dec,
+        "ra_center": ra,
+        "dec_center": dec,
         "pixscale": (scale_x + scale_y) / 2.0,
         "rotation": rotation,
         "fov_x": scale_x * width / 3600.0,

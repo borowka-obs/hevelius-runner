@@ -453,7 +453,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_volumes_path_args(rename_parser)
     process_parser = volumes_sub.add_parser(
         "process",
-        help="Calibrate, plate solve and extract sources from light frames; upload detections to the backend.",
+        help="Calibrate, plate solve and extract sources from light frames; write <frame>.cat.fits "
+             "catalogues and upload frame summaries to the backend.",
     )
     process_parser.add_argument("-f", "--file", help="Process one image file.", type=str)
     process_parser.add_argument("-l", "--list", help="Process files listed in a text file (one path per line).", type=str)
@@ -462,17 +463,20 @@ def build_parser() -> argparse.ArgumentParser:
         "-a", "--all-files", action="store_true",
         help="Process files in all configured paths.volumes (default when no -f/-l/-d).",
     )
-    process_parser.add_argument("--force", action="store_true", help="Re-process frames the backend already has results for.")
+    process_parser.add_argument("--force", action="store_true", help="Re-process frames that already have a catalogue file.")
     process_parser.add_argument(
         "--solver", choices=["astap", "astrometry.net", "header"],
         help="Override processing.solver.engine.",
     )
     process_parser.add_argument(
         "--allow-unsolved", action="store_true",
-        help="Keep going when plate solving fails (detections are stored without RA/Dec).",
+        help="Keep going when plate solving fails (catalogue is written without RA/Dec).",
     )
-    process_parser.add_argument("--no-upload", action="store_true", help="Do not contact the backend (use with --csv).")
-    process_parser.add_argument("--csv", metavar="DIR", help="Also write detections to DIR/<frame>.csv.")
+    process_parser.add_argument("--no-upload", action="store_true", help="Only write catalogue files; do not contact the backend.")
+    process_parser.add_argument(
+        "--no-catalog-upload", action="store_true",
+        help="Upload only the frame summary, not the catalogue file.",
+    )
     repo_parser.add_argument('-f', "--file", help="Check one specific image file (FITS or XISF)", type=str)
     repo_parser.add_argument("-l", "--list", help="Check image files listed in a text file (one path per line)", type=str)
     repo_parser.add_argument("-d", "--dir",   help="Check all supported image files (FITS/XISF) recursively in this directory", type=str)

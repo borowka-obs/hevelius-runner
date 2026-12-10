@@ -5,9 +5,11 @@
 - New `volumes process` command (first step of the asteroid search pipeline): applies
   matching master bias/dark/flat from `processing.calibration.masters_dir`, plate solves
   (WCS already in the header, ASTAP, or astrometry.net `solve-field`), extracts sources
-  with SEP, and uploads the frame summary plus every detection to the backend
-  (`POST /api/tasks/{task_id}/detections`, needs backend schema v28). `--no-upload --csv DIR`
-  runs it offline. New `processing:` config section; new dependencies `numpy`, `sep`.
+  with SEP and writes the full source list with the WCS to `<frame>.cat.fits` next to the
+  image (or under `processing.catalog_dir`). The frame summary goes to
+  `POST /api/tasks/{task_id}/analysis` and the gzipped catalogue to
+  `PUT /api/tasks/{task_id}/analysis/catalog` (backend schema v28). `--no-upload` runs it
+  offline. New `processing:` config section; new dependencies `numpy`, `sep`.
 - `projects` command renamed to `project`; `project list` and `project view` now render
   compact, table-based, color-aware output with RA/Dec in sexagesimal notation and
   expanded scope name/ID for `project view`

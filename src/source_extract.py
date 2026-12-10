@@ -1,9 +1,9 @@
 """
 Source extraction with SEP (Source Extractor as a Python library).
 
-For each source: centroid, sky position (when a WCS is given), background
-subtracted aperture flux and instrumental magnitude, shape, FWHM, peak, SNR
-and flags. Aperture radius is ``aperture_fwhm`` x the frame's median FWHM, so
+For each source: centroid, sky position and centroid error (when a WCS is
+given), background subtracted aperture flux and instrumental magnitude, shape
+(FWHM, elongation, a, b, theta), peak, SNR and flags. Aperture radius is ``aperture_fwhm`` x the frame's median FWHM, so
 photometry adapts to seeing.
 """
 
@@ -116,8 +116,14 @@ def extract(
 
     if wcs is not None:
         ra, dec = wcs.all_pix2world(x, y, 0)
+        from astropy.wcs.utils import proj_plane_pixel_scales  # pylint: disable=import-outside-toplevel
+        scale = float(np.mean(np.abs(proj_plane_pixel_scales(wcs.celestial)))) * 3600.0  # arcsec/px
     else:
         ra = dec = np.full(len(objs), np.nan)
+        scale = float("nan")
+    # 1-sigma centroid error (isotropic approximation), arcsec. RA error is on the sky (includes cos dec).
+    pos_err = np.sqrt(np.clip((objs["errx2"] + objs["erry2"]) / 2.0, 0, None)) * scale
+    elong = np.where(objs["b"] > 0, objs["a"] / objs["b"], np.nan)
 
     def f(v) -> Optional[float]:
         v = float(v)
@@ -129,12 +135,15 @@ def extract(
             "x": float(x[i]),
             "y": float(y[i]),
             "ra": f(ra[i] % 360.0) if math.isfinite(ra[i]) else None,
-            "decl": f(dec[i]),
+            "dec": f(dec[i]),
+            "ra_err": f(pos_err[i]),
+            "dec_err": f(pos_err[i]),
             "flux": f(flux[i]),
             "flux_err": f(flux_err[i]),
             "mag_inst": f(mag[i]),
             "mag_err": f(mag_err[i]),
             "fwhm": f(fwhm[i]),
+            "elongation": f(elong[i]),
             "a": f(objs["a"][i]),
             "b": f(objs["b"][i]),
             "theta": f(objs["theta"][i]),

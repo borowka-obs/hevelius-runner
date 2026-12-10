@@ -1,6 +1,5 @@
 """Tests for `volumes process`: calibration, plate solve helpers, source extraction."""
 
-import csv
 import os
 
 import numpy as np
@@ -9,9 +8,11 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 import calibration
+import catalog
+import cmd_process
 import plate_solve
 import source_extract
-from cmd_process import process_frame
+from cmd_process import mid_exposure_jd, process_frame
 
 SHAPE = (300, 400)  # (height, width)
 STARS = [(50.3, 60.7, 20000.0), (200.1, 150.4, 8000.0), (320.6, 240.2, 3000.0), (120.0, 250.0, 12000.0)]
@@ -140,8 +141,8 @@ def test_wcs_from_header_and_describe():
     w = plate_solve.wcs_from_header(h)
     assert w is not None
     d = plate_solve.describe(w, SHAPE[1], SHAPE[0])
-    assert d["ra"] == pytest.approx(243.25, abs=1e-6)
-    assert d["decl"] == pytest.approx(-19.3, abs=1e-6)
+    assert d["ra_center"] == pytest.approx(243.25, abs=1e-6)
+    assert d["dec_center"] == pytest.approx(-19.3, abs=1e-6)
     assert d["pixscale"] == pytest.approx(1.55, rel=1e-6)
     assert d["fov_x"] == pytest.approx(1.55 * 400 / 3600)
     assert d["wcs"]["CTYPE1"] == "RA---TAN"
@@ -190,7 +191,9 @@ def test_extract_finds_stars():
         assert d["snr"] > 20
         ra, dec = w.all_pix2world([[x, y]], 0)[0]
         assert d["ra"] == pytest.approx(ra, abs=0.5 / 3600)
-        assert d["decl"] == pytest.approx(dec, abs=0.5 / 3600)
+        assert d["dec"] == pytest.approx(dec, abs=0.5 / 3600)
+        assert 0 < d["ra_err"] < 0.1  # arcsec; bright, well sampled stars
+        assert d["elongation"] == pytest.approx(1.0, abs=0.15)
     bright = max(dets, key=lambda d: d["flux"])
     assert bright["mag_inst"] == pytest.approx(-2.5 * np.log10(bright["flux"] / 60.0))
 
@@ -214,15 +217,29 @@ def test_process_frame_end_to_end(tmp_path):
     light = _write(tmp_path / "light.fits", _stars_image() + 100.0, h)
 
     lib = calibration.MasterLibrary.scan(str(masters))
+    cat = str(tmp_path / "light.cat.fits")
     res = process_frame(light, library=lib, cfg={"solver": {"engine": "header"},
                                                  "extraction": {"background_box": 64}},
-                        work_dir=str(tmp_path / "work"))
+                        work_dir=str(tmp_path / "work"), cat_path=cat)
     frame = res["frame"]
+    assert frame["status"] == "ok"
     assert frame["calibration"] == "dark"
     assert frame["solver"] == "header"
     assert frame["n_sources"] == 4
     assert frame["bkg_median"] == pytest.approx(500.0, abs=2.0)
-    assert frame["ra"] == pytest.approx(243.25, abs=1e-3)
+    assert frame["ra_center"] == pytest.approx(243.25, abs=1e-3)
+    assert frame["fwhm_arcsec"] == pytest.approx(frame["fwhm_px"] * 1.55, rel=1e-3)
+    assert frame["catalog_path"] == cat
+    # mid-exposure: DATE-OBS 19:38:51 + 30 s
+    assert frame["mid_time_jd"] == pytest.approx(2461204.3186458 + 30 / 86400, abs=1e-6)
+
+    hdr, table = catalog.read_catalog(cat)
+    assert len(table) == 4
+    assert hdr["CTYPE1"] == "RA---TAN"
+    assert hdr["NSOURCES"] == 4
+    assert hdr["MIDJD"] == pytest.approx(frame["mid_time_jd"])
+    assert set(c[0] for c in catalog.COLUMNS) <= set(table.columns.names)
+    assert abs(table["dec"][0] + 19.3) < 0.2
 
 
 def test_process_frame_rejects_calibration_frames(tmp_path):
@@ -231,10 +248,22 @@ def test_process_frame_rejects_calibration_frames(tmp_path):
         process_frame(p, library=calibration.MasterLibrary(), cfg={}, work_dir=str(tmp_path))
 
 
-def test_cli_process_no_upload_csv(tmp_path, runner_mod, capsys):
+def test_mid_exposure_jd():
+    t_start = 2461204.3186465  # 2026-06-12T19:38:51.0557 UTC
+    assert mid_exposure_jd({"DATE-OBS": "2026-06-12T19:38:51.0556702"}, 300.0) == pytest.approx(
+        t_start + 150 / 86400, abs=1e-7)
+    # NINA's DATE-AVG wins over DATE-OBS + EXPTIME/2.
+    assert mid_exposure_jd({"DATE-OBS": "2026-06-12T19:38:51", "DATE-AVG": "2026-06-12T19:41:21.6162654"},
+                           300.0) == pytest.approx(t_start + 150.56 / 86400, abs=1e-7)
+    with pytest.raises(ValueError):
+        mid_exposure_jd({}, 10.0)
+
+
+def _cli_setup(tmp_path):
     h = _light_header()
     h.update(_wcs_header())
-    _write(tmp_path / "light.fits", _stars_image(), h)
+    img = tmp_path / "light.fits"
+    _write(img, _stars_image(), h)
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
         "processing:\n"
@@ -242,12 +271,55 @@ def test_cli_process_no_upload_csv(tmp_path, runner_mod, capsys):
         "  extraction:\n    background_box: 64\n",
         encoding="utf-8",
     )
-    out_dir = tmp_path / "csv"
-    rc = runner_mod.main(["-c", str(cfg), "volumes", "process", "-f", str(tmp_path / "light.fits"),
-                          "--no-upload", "--csv", str(out_dir)])
-    assert rc == 0
+    return img, cfg
+
+
+def test_cli_process_no_upload(tmp_path, runner_mod, capsys):
+    img, cfg = _cli_setup(tmp_path)
+    args = ["-c", str(cfg), "volumes", "process", "-f", str(img), "--no-upload"]
+    assert runner_mod.main(args) == 0
     assert "sources=4" in capsys.readouterr().out
-    with open(out_dir / "light.csv", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    assert len(rows) == 4
-    assert float(rows[0]["ra"]) == pytest.approx(243.25, abs=0.1)
+    _hdr, table = catalog.read_catalog(str(tmp_path / "light.cat.fits"))
+    assert len(table) == 4
+    # Second run skips the frame, --force re-processes it.
+    assert runner_mod.main(args) == 0
+    assert "catalogue exists" in capsys.readouterr().out
+    assert runner_mod.main(args + ["--force"]) == 0
+    assert "sources=4" in capsys.readouterr().out
+
+
+class FakeClient:
+    def __init__(self, fail_catalog=False):
+        self.analysis = {}
+        self.catalogs = {}
+        self.fail_catalog = fail_catalog
+
+    def post_analysis(self, task_id, analysis):
+        self.analysis[task_id] = analysis
+
+    def put_analysis_catalog(self, task_id, path):
+        if self.fail_catalog:
+            raise RuntimeError("network down")
+        self.catalogs[task_id] = path
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_cli_process_uploads(tmp_path, runner_mod, capsys, monkeypatch, fail):
+    img, cfg = _cli_setup(tmp_path)
+    client = FakeClient(fail_catalog=fail)
+    monkeypatch.setattr(cmd_process, "_require_api", lambda cm: (0, client))
+    monkeypatch.setattr(cmd_process, "get_task_by_filename", lambda c, name: (77, name))
+    rc = runner_mod.main(["-c", str(cfg), "volumes", "process", "-f", str(img)])
+    cat = tmp_path / "light.cat.fits"
+    if fail:
+        assert rc == 1
+        assert "network down" in capsys.readouterr().out
+        assert not cat.exists()  # retried on the next run
+        return
+    assert rc == 0
+    sent = client.analysis[77]
+    assert sent["status"] == "ok"
+    assert sent["n_sources"] == 4
+    assert sent["catalog_path"] == str(cat)
+    assert "wcs" in sent and "mid_time_jd" in sent
+    assert client.catalogs[77] == str(cat)

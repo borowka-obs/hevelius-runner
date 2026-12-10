@@ -27,6 +27,8 @@ paths:
 processing:
   # Scratch directory for solver files (default: system temp dir).
   work_dir: 'C:\astro\hevelius-work'
+  # Where <frame>.cat.fits source catalogues go (default: next to each image).
+  # catalog_dir: 'D:\astro\catalogs'
   calibration:
     # Scanned recursively; masters matched to lights by size, binning, gain, offset,
     # temperature, exposure (darks) and filter (flats).
@@ -45,7 +47,6 @@ processing:
     min_area: 5                # pixels
     aperture_fwhm: 1.5         # aperture radius in units of median FWHM
     max_sources: 0             # 0 = keep all
-  upload_chunk: 20000          # detections per API request (max 50000)
 
 nina:
   executable_path: C:/usr/NINA/nina.exe

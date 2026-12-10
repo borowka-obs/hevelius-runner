@@ -1,3 +1,4 @@
+import gzip
 import logging
 import re
 import requests
@@ -355,56 +356,42 @@ class APIClient:
         return response.json()
 
 
-    def get_detections(self, task_id: int, limit: int = 1, offset: int = 0) -> Dict[str, Any]:
+    def get_analysis(self, task_id: int) -> Dict[str, Any]:
         """
-        GET /api/tasks/{task_id}/detections
+        GET /api/tasks/{task_id}/analysis
         """
-        url = _join_api(self.base_url, f"tasks/{int(task_id)}/detections")
-        response = self.session.get(
-            url,
-            params={"limit": limit, "offset": offset},
-            timeout=self.timeout,
-            headers=self._get_auth_headers(),
-        )
+        url = _join_api(self.base_url, f"tasks/{int(task_id)}/analysis")
+        response = self.session.get(url, timeout=self.timeout, headers=self._get_auth_headers())
         response.raise_for_status()
         return response.json()
 
-    def upload_detections(
-        self,
-        task_id: int,
-        frame: Dict[str, Any],
-        detections: List[Dict[str, Any]],
-        chunk_size: int = 20000,
-    ) -> int:
+    def post_analysis(self, task_id: int, analysis: Dict[str, Any]) -> Dict[str, Any]:
         """
-        POST /api/tasks/{task_id}/detections, in chunks (the API takes at most 50000 per request).
-
-        The first request replaces earlier results for the task; later ones append.
-        Returns the number of detections stored for the task.
+        POST /api/tasks/{task_id}/analysis: store (replace) the frame processing summary.
         """
-        url = _join_api(self.base_url, f"tasks/{int(task_id)}/detections")
-        chunk_size = max(1, min(int(chunk_size), 50000))
-        total = 0
-        start = 0
-        while True:
-            chunk = detections[start:start + chunk_size]
-            body: Dict[str, Any] = {"detections": chunk}
-            if start == 0:
-                body["frame"] = frame
-            else:
-                body["append"] = True
-            response = self.session.post(
-                url,
-                json=body,
-                timeout=max(self.timeout, 120),
-                headers=self._get_auth_headers(),
-            )
-            response.raise_for_status()
-            total = int(response.json().get("total", total))
-            start += chunk_size
-            if start >= len(detections):
-                return total
+        url = _join_api(self.base_url, f"tasks/{int(task_id)}/analysis")
+        response = self.session.post(
+            url, json=analysis, timeout=self.timeout, headers=self._get_auth_headers(),
+        )
+        response.raise_for_status()
+        data = response.json()
+        if data.get("status") is False:
+            raise RuntimeError(f"analysis upload rejected: {data.get('msg')}")
+        return data
 
+    def put_analysis_catalog(self, task_id: int, path: str) -> Dict[str, Any]:
+        """
+        PUT /api/tasks/{task_id}/analysis/catalog: upload the frame's source catalogue
+        (FITS file, gzip-compressed on the fly) for the backend's moving-object linker.
+        """
+        url = _join_api(self.base_url, f"tasks/{int(task_id)}/analysis/catalog")
+        with open(path, "rb") as f:
+            body = gzip.compress(f.read(), compresslevel=6)
+        headers = dict(self._get_auth_headers())
+        headers["Content-Type"] = "application/gzip"
+        response = self.session.put(url, data=body, timeout=max(self.timeout, 120), headers=headers)
+        response.raise_for_status()
+        return response.json()
 
 def resolve_scope_id_from_identifier(
     client: APIClient,
