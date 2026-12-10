@@ -139,7 +139,13 @@ def process_frame(
         frame["fwhm_arcsec"] = frame["fwhm_px"] * scale
 
     if cat_path:
-        write_catalog(cat_path, detections, frame, wcs=wcs, source_image=path)
+        image_meta = {
+            "exptime": info.exptime,
+            "filter": str(header.get("FILTER")).strip() if header.get("FILTER") else None,
+            "image_width": width,
+            "image_height": height,
+        }
+        write_catalog(cat_path, detections, {**frame, **image_meta}, wcs=wcs, source_image=path)
         frame["catalog_path"] = cat_path
     return {"frame": frame, "detections": detections, "seconds": time.monotonic() - t0}
 

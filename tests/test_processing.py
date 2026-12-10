@@ -261,6 +261,7 @@ def test_process_frame_end_to_end(tmp_path):
     assert hdr["CTYPE1"] == "RA---TAN"
     assert hdr["NSOURCES"] == 4
     assert hdr["MIDJD"] == pytest.approx(frame["mid_time_jd"])
+    assert (hdr["EXPTIME"], hdr["FILTER"], hdr["IMAGEW"], hdr["IMAGEH"]) == (60.0, "L", 400, 300)
     assert set(c[0] for c in catalog.COLUMNS) <= set(table.columns.names)
     assert abs(table["dec"][0] + 19.3) < 0.2
 

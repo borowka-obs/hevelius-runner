@@ -49,6 +49,10 @@ COLUMNS = (
 # frame dict key -> (FITS keyword, comment)
 FRAME_KEYWORDS = {
     "mid_time_jd": ("MIDJD", "UTC JD of mid-exposure"),
+    "exptime": ("EXPTIME", "[s] exposure time"),
+    "filter": ("FILTER", "filter name"),
+    "image_width": ("IMAGEW", "[px] source image width"),
+    "image_height": ("IMAGEH", "[px] source image height"),
     "solver": ("SOLVER", "plate solver"),
     "calibration": ("CALIB", "applied master frames"),
     "extractor": ("EXTRACTR", "source extractor and version"),
