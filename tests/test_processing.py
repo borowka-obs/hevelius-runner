@@ -124,6 +124,18 @@ def test_normalized_float_master_is_rescaled(tmp_path):
     assert calibration.load_image(p2)[0][0, 0] == 1234.0
 
 
+def test_xisf_master_loads_writable_and_rescaled(tmp_path):
+    xisf = pytest.importorskip("xisf")
+    p = str(tmp_path / "master_dark.xisf")
+    meta = {"FITSKeywords": {"IMAGETYP": [{"value": "Master Dark", "comment": ""}]}}
+    xisf.XISF.write(p, np.full((30, 40, 1), 0.002, np.float32), creator_app="test", image_metadata=meta)
+    data, header = calibration.load_image(p)
+    assert data.shape == (30, 40)
+    assert data.flags.writeable
+    assert data[0, 0] == pytest.approx(0.002 * 65535, rel=1e-5)
+    assert calibration.frame_type(header, p) == "dark"
+
+
 def test_calibrate_without_masters():
     lib = calibration.MasterLibrary()
     light = calibration.FrameInfo.from_header("l.fits", _light_header())

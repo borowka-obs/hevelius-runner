@@ -69,7 +69,7 @@ def load_image(path: str) -> Tuple[np.ndarray, Mapping[str, Any]]:
     if np.issubdtype(data.dtype, np.floating):
         peak = float(np.nanmax(out)) if out.size else 0.0
         if 0.0 < peak <= NORMALIZED_MAX:
-            out *= np.float32(ADU_MAX)
+            out = out * np.float32(ADU_MAX)
     return out, header
 
 
