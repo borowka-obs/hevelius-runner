@@ -16,6 +16,11 @@
   if a single file fails to process (e.g. unreadable/corrupt FITS/XISF file): the file
   is now marked `[failed]` and processing continues with the remaining files, with a
   summary warning printed once the batch is done
+- New `volumes link`: moving-object linker for asteroid search. Groups source
+  catalogues (`*.cat.fits`) into field-nights, removes stationary sources (sky-
+  and sensor-fixed, bright-star halos, flagged/sharp/edge detections) and links
+  the remaining transients into straight-line tracklets with fit and shape
+  vetting; `--json` writes the results. New dependency: `scipy`.
 
 0.2.0 (2026-04-28)
 

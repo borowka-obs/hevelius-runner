@@ -450,6 +450,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Replacement text for each match in the basename.",
     )
     _add_volumes_path_args(rename_parser)
+    link_parser = volumes_sub.add_parser(
+        "link",
+        help="Find moving objects (asteroids) in source catalogues (*.cat.fits) from `volumes process`.",
+    )
+    link_parser.add_argument("-f", "--file", help="One catalogue file.", type=str)
+    link_parser.add_argument("-l", "--list", help="Catalogue files listed in a text file (one path per line).", type=str)
+    link_parser.add_argument("-d", "--dir", help="All *.cat.fits files recursively under this directory.", type=str)
+    link_parser.add_argument("--json", help="Write field-nights and tracklets to this JSON file.", type=str)
+    link_parser.add_argument("--longitude", type=float,
+                             help="Site longitude in degrees east; sets the local-noon boundary between nights.")
     repo_parser.add_argument('-f', "--file", help="Check one specific image file (FITS or XISF)", type=str)
     repo_parser.add_argument("-l", "--list", help="Check image files listed in a text file (one path per line)", type=str)
     repo_parser.add_argument("-d", "--dir",   help="Check all supported image files (FITS/XISF) recursively in this directory", type=str)
