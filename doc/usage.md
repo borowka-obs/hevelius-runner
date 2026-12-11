@@ -78,6 +78,40 @@ task will be created. Files can be assigned to one of known projects and then th
 project's statistics will be updated, if `--projects` option is specified. Finally,
 there's `--orphans` option to list all files that were not able to assign to any project.
 
+## Finding moving objects (`volumes link`)
+
+`volumes link` looks for asteroids in the source catalogues (`*.cat.fits`)
+that `volumes process` writes next to each image. It groups the catalogues
+into field-nights (3+ frames of the same field from one night), drops
+everything that stays put (stars, galaxies, hot pixels), and links the rest
+into tracklets: detections in 3+ frames that move in a straight line at a
+steady rate. Everything runs locally; nothing is uploaded.
+
+```bash
+python src/hevelius-runner.py volumes link -d y:\astro\2026-12-10
+python src/hevelius-runner.py volumes link -d y:\astro\2026-12-10 --json y:\astro\2026-12-10\tracklets.json --longitude 16.0
+```
+
+Each tracklet shows its position at the mean time, rate ("/min), position
+angle, number of detections, arc length, fit RMS and instrumental magnitude.
+`--json` writes field-nights and tracklets, including every detection, for
+later upload. `--longitude` (degrees east) puts the boundary between nights at
+local noon; the default is 0.
+
+Tunables live under `linker:` in `config/config.yaml`; any field of
+`LinkerConfig` in `src/linker.py` can be set, for example:
+
+```yaml
+linker:
+  min_det: 3            # detections per tracklet
+  min_arc_min: 15       # minimum span of a field-night
+  rate_min: 0.02        # "/min
+  rms_max: 1.0          # " fit RMS
+```
+
+Design and parameter rationale: `doc/moving-object-linker.md` in
+hevelius-backend.
+
 ## Excluding files from volumes scan
 
 `hevelius-runner volumes` can skip files based on full-path patterns from

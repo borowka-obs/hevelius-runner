@@ -1439,6 +1439,10 @@ def sanity_db(cm: ConfigManager, args) -> int:
 def cmd_volumes(cm: ConfigManager, args) -> int:
     """Manages the on disk images repository."""
 
+    if getattr(args, "volumes_cmd", None) == "link":
+        from cmd_link import cmd_volumes_link
+        return cmd_volumes_link(cm, args)
+
     if getattr(args, "volumes_cmd", None) == "rename":
         return rename_files(cm, args)
 

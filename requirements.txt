@@ -10,3 +10,4 @@ pip-system-certs  # Needed for requests to not complain about SSL certificate
 
 astropy
 xisf>=0.9.5
+scipy  # KD-trees for the moving-object linker (`volumes link`)
