@@ -12,3 +12,6 @@ logs/
 
 
 tests/__pycache__/
+
+# Cached night plans (night-plan command)
+cache/

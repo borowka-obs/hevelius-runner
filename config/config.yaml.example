@@ -12,6 +12,8 @@ paths:
   repo-path: data/repo
   template_dir: templates
   output_dir: output
+  # Where fetched night plans are cached (one JSON per night, kept 14 days).
+  night_plan_cache_dir: cache/night-plan
   # Optional full-path exclusion patterns for volumes/list/file scans.
   # If a file's full path matches any pattern, it is ignored completely.
   exclude_patterns:
