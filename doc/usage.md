@@ -74,12 +74,12 @@ order; the runner only fetches and shows it. Options:
 - `--offline` - don't contact the backend; print the cached plan for that night.
 
 Every successful fetch is saved to `paths.night_plan_cache_dir` (default `cache/night-plan`),
-one file per night, e.g. `cache\night-plan\scope-3\2026-12-12.json`; files older than
-14 days are removed. If the backend is unreachable, the cached plan for that night is
-used and the output says so. To have the plan ready before dusk even if the network
-drops later, schedule `night-plan` in Windows Task Scheduler for the afternoon. Without
-`--offline` or `--date`, the cache lookup assumes this PC's clock is in the telescope's
-time zone.
+keyed by the backend `night_date`, e.g. `cache\night-plan\scope-3\2026-12-12.json`; files
+older than 14 days are removed. If that date differs from the local "tonight" label (PC vs
+telescope time zone), a second alias file is written under the local lookup date so offline
+fallback still finds it. If the backend is unreachable, the cached plan for that night is
+used and the output says so. To have the plan ready before dusk even if the network drops
+later, schedule `night-plan` in Windows Task Scheduler for the afternoon.
 
 ## Volumes
 

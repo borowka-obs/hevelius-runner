@@ -11,7 +11,10 @@
   night plan API rewrite (backend OS-4) replaced with `items`; it now also sends the night
   `date`, which it previously ignored
 - `run` fetches the night plan once per night (with the same cache fallback) instead of
-  every minute, and labels nights by the NINA "local time - 12h" rule
+  every minute, and labels nights by the NINA "local time - 12h" rule; a night is only
+  marked done after an empty plan or a successful NINA start (failed prep/start retries)
+- Night-plan cache also stores an alias under the local lookup date when the backend
+  `night_date` differs, so dusk fallback still finds the plan
 - `projects` command renamed to `project`; `project list` and `project view` now render
   compact, table-based, color-aware output with RA/Dec in sexagesimal notation and
   expanded scope name/ID for `project view`

@@ -169,11 +169,26 @@ def test_fetch_online_caches_the_plan(tmp_path):
     assert load_plan(str(tmp_path), 3, "2026-12-12") == plan
 
 
-def test_fetch_caches_under_backend_night_date_when_no_date_given(tmp_path):
+def test_fetch_caches_under_backend_night_date_when_no_date_given(tmp_path, monkeypatch):
+    monkeypatch.setattr(night_plan, "current_night_date", lambda now=None: "2026-12-12")
     client = _FakeClient(plan=_plan(night_date="2026-12-11"))
     fetch_night_plan(client, 3, cache_dir=str(tmp_path))
     assert client.calls == [(None, None, False)]
+    # Canonical backend date plus local lookup alias so fallback can find it.
     assert cache_path(str(tmp_path), 3, "2026-12-11").exists()
+    assert cache_path(str(tmp_path), 3, "2026-12-12").exists()
+    assert load_plan(str(tmp_path), 3, "2026-12-12")["night_date"] == "2026-12-11"
+
+
+def test_fetch_falls_back_via_lookup_alias_when_backend_date_differed(tmp_path, monkeypatch):
+    monkeypatch.setattr(night_plan, "current_night_date", lambda now=None: "2026-12-12")
+    client = _FakeClient(plan=_plan(night_date="2026-12-11"))
+    fetch_night_plan(client, 3, cache_dir=str(tmp_path))
+    client.error = requests.ConnectionError("down")
+    client.plan = None
+    plan, source = fetch_night_plan(client, 3, cache_dir=str(tmp_path))
+    assert source == SOURCE_CACHE
+    assert plan["night_date"] == "2026-12-11"
 
 
 def test_fetch_falls_back_to_cache_on_network_error(tmp_path):
@@ -260,7 +275,7 @@ def test_cli_parses_night_plan(runner_mod):
     assert args.explain and args.offline
 
 
-def test_run_loop_fetches_once_per_night_and_passes_tasks(runner_mod, tmp_path):
+def _run_app(runner_mod, tmp_path, client, start_ok=True, prepare=None):
     import logging
 
     app = object.__new__(runner_mod.ObservatoryAutomation)
@@ -269,16 +284,81 @@ def test_run_loop_fetches_once_per_night_and_passes_tasks(runner_mod, tmp_path):
     app.night_plan_cache_dir = str(tmp_path)
     app.planned_night = None
     app.observatory_id = "default"
-    app.api_client = _FakeClient(plan=_plan())
+    app.api_client = client
     prepared = []
     app.task_manager = SimpleNamespace(
-        prepare_sequence_file=lambda tasks, obs, night: prepared.append((tasks, night)) or "seq.json"
+        prepare_sequence_file=prepare
+        or (lambda tasks, obs, night: prepared.append((tasks, night)) or "seq.json")
     )
-    app.nina_controller = SimpleNamespace(start_sequence=lambda path, cb: True)
+    app.nina_controller = SimpleNamespace(start_sequence=lambda path, cb: start_ok)
     app.handle_nina_status = lambda status: None
+    return app, prepared
 
+
+def test_run_loop_fetches_once_per_night_and_passes_tasks(runner_mod, tmp_path):
+    app, prepared = _run_app(runner_mod, tmp_path, _FakeClient(plan=_plan()))
     app.process_night_plan("2026-12-12")
     app.process_night_plan("2026-12-12")
     assert len(app.api_client.calls) == 1
+    assert app.planned_night == "2026-12-12"
     assert [t["task_id"] for t in prepared[0][0]] == [501]
     assert prepared[0][1] == "2026-12-12"
+
+
+def test_run_loop_retries_when_nina_start_fails(runner_mod, tmp_path):
+    app, _ = _run_app(runner_mod, tmp_path, _FakeClient(plan=_plan()), start_ok=False)
+    app.process_night_plan("2026-12-12")
+    assert app.planned_night is None
+    app.nina_controller = SimpleNamespace(start_sequence=lambda path, cb: True)
+    app.process_night_plan("2026-12-12")
+    assert app.planned_night == "2026-12-12"
+    assert len(app.api_client.calls) == 2
+
+
+def test_run_loop_retries_when_prepare_raises(runner_mod, tmp_path):
+    def boom(*a, **k):
+        raise RuntimeError("seq write failed")
+
+    app, _ = _run_app(runner_mod, tmp_path, _FakeClient(plan=_plan()), prepare=boom)
+    app.process_night_plan("2026-12-12")
+    assert app.planned_night is None
+    assert len(app.api_client.calls) == 1
+
+
+def test_run_loop_does_not_mark_planned_when_fetch_fails(runner_mod, tmp_path):
+    app, _ = _run_app(
+        runner_mod, tmp_path, _FakeClient(error=requests.ConnectionError("down"))
+    )
+    app.process_night_plan("2026-12-12")
+    assert app.planned_night is None
+
+
+def test_run_loop_marks_planned_when_no_tasks(runner_mod, tmp_path):
+    app, prepared = _run_app(runner_mod, tmp_path, _FakeClient(plan=_plan(items=[])))
+    app.process_night_plan("2026-12-12")
+    app.process_night_plan("2026-12-12")
+    assert app.planned_night == "2026-12-12"
+    assert prepared == []
+    assert len(app.api_client.calls) == 1
+
+
+def test_observatory_automation_init_requires_scope_id(runner_mod, monkeypatch):
+    monkeypatch.setattr(runner_mod, "setup_logging", lambda: None)
+    monkeypatch.setattr(runner_mod, "APIClient", lambda cfg: object())
+    monkeypatch.setattr(runner_mod, "TaskManager", lambda cfg: object())
+    monkeypatch.setattr(runner_mod, "FileMonitor", lambda cfg: object())
+    monkeypatch.setattr(runner_mod, "ScriptExecutor", lambda cfg: object())
+    monkeypatch.setattr(runner_mod, "NINAController", lambda cfg: object())
+    cm = SimpleNamespace(
+        get_api_config=lambda: {
+            "base_url": "https://h.example/api/",
+            "timeout": 5,
+            "username": "u",
+            "password": "p",
+        },
+        get_paths_config=lambda: {},
+        get_scripts_config=lambda: {},
+        get_nina_config=lambda: {},
+    )
+    with pytest.raises(ValueError, match="scope_id"):
+        runner_mod.ObservatoryAutomation(cm)
