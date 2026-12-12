@@ -1,5 +1,23 @@
 # Hevelius Runner Changelog
 
+0.4.0 (unreleased)
+
+- New `night-plan` command (OS-12): fetches the plan for `api.scope_id` from
+  `GET /api/night-plan`, caches it under `paths.night_plan_cache_dir` (default
+  `cache/night-plan`, 14 days kept) and prints it; `--date`, `--strategy`, `--explain`,
+  and `--offline` (print the cached plan without contacting the backend). If the backend
+  can't be reached, the cached plan for that night is used instead
+- Fixed `get_night_plan` for the current backend API: it read the `tasks` key, which the
+  night plan API rewrite (backend OS-4) replaced with `items`; it now also sends the night
+  `date`, which it previously ignored
+- `run` fetches the night plan once per night (with the same cache fallback) instead of
+  every minute, and labels nights by the NINA "local time - 12h" rule; a night is only
+  marked done after an empty plan or a successful NINA start (failed prep/start retries)
+- Night-plan cache also stores an alias under the local lookup date when the backend
+  `night_date` differs, so dusk fallback still finds the plan
+- `projects` command renamed to `project`; `project list` and `project view` now render
+  compact, table-based, color-aware output with RA/Dec in sexagesimal notation and
+
 0.3.0 (2026-07-29)
 
 - Basic installation script that makes it easier to use

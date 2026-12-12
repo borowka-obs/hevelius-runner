@@ -48,7 +48,7 @@ from version import get_version
 from cmd_volumes import cmd_volumes
 from cmd_telescope import cmd_telescope_list, cmd_telescope_set
 from cmd_doctor import cmd_doctor
-from cmd_projects import cmd_projects
+from cmd_projects import cmd_projects, _scope_id_from_config
 from cmd_night_plan import add_night_plan_parser, cmd_night_plan, night_plan_cache_dir
 from night_plan import current_night_date, fetch_night_plan, plan_projects, plan_tasks
 
@@ -113,7 +113,7 @@ def setup_logging():
 class ObservatoryAutomation:
     def __init__(self, config: ConfigManager):
         """Initialize the observatory automation system."""
-        self.setup_logging()
+        setup_logging()
         self.logger = logging.getLogger(__name__)
 
         # Initialize components
@@ -126,9 +126,17 @@ class ObservatoryAutomation:
 
         self.current_sequence_path = None
         self.observatory_id = "default"  # Should be configured or determined
-        self.scope_id = int(self.config.get_api_config().get("scope_id"))
+        scope_id = _scope_id_from_config(self.config)
+        if scope_id is None:
+            raise ValueError(
+                "api.scope_id is not set. Run: hevelius-runner telescope list\n"
+                "Then: hevelius-runner telescope set <id_or_name>"
+            )
+        self.scope_id = scope_id
         self.night_plan_cache_dir = night_plan_cache_dir(self.config)
-        # Night (YYYY-MM-DD) whose plan has already been fetched and handed to NINA.
+        # Night (YYYY-MM-DD) whose plan was fully handled: empty (nothing to start)
+        # or NINA sequence started successfully. Left unset on fetch/prep/start
+        # failure so the next loop tick can retry.
         self.planned_night: Optional[str] = None
 
 
@@ -173,7 +181,7 @@ class ObservatoryAutomation:
 
     def process_night_plan(self, night_date: str):
         """
-        Fetch the plan for a night (once per night) and hand its tasks to NINA.
+        Fetch the plan for a night (once per successful handoff) and start NINA.
 
         Args:
             night_date: Observing night, YYYY-MM-DD (NINA "local time - 12h" rule)
@@ -189,7 +197,6 @@ class ObservatoryAutomation:
                 cache_dir=self.night_plan_cache_dir,
                 night_date=night_date,
             )
-            self.planned_night = night_date
             self.logger.info(
                 f"Night plan for {night_date} ({source}): "
                 f"{len(plan_tasks(plan))} task(s), {len(plan_projects(plan))} project(s)"
@@ -198,6 +205,7 @@ class ObservatoryAutomation:
             if not pending_tasks:
                 # Projects aren't turned into NINA targets yet (OS-13).
                 self.logger.info("No tasks planned for tonight")
+                self.planned_night = night_date
                 return
 
             # Prepare sequence file (to be replaced by OS-13's generator)
@@ -213,8 +221,9 @@ class ObservatoryAutomation:
                 self.handle_nina_status
             ):
                 self.logger.info(f"Started NINA with sequence: {self.current_sequence_path}")
+                self.planned_night = night_date
             else:
-                self.logger.error("Failed to start NINA")
+                self.logger.error("Failed to start NINA; will retry on the next loop")
 
         except Exception as e:
             self.logger.error(f"Error processing night plan: {str(e)}", exc_info=True)
@@ -324,9 +333,7 @@ def cmd_run(cm: ConfigManager) -> int:
     code = _require_loaded_config(cm)
     if code != 0:
         return code
-    api = cm.get_api_config()
-    scope_id = api.get("scope_id")
-    if scope_id is None or str(scope_id).strip() == "":
+    if _scope_id_from_config(cm) is None:
         print(
             "api.scope_id is not set. Run: hevelius-runner telescope list\n"
             "Then: hevelius-runner telescope set <id_or_name>",

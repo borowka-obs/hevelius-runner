@@ -43,9 +43,20 @@ def cache_path(cache_dir: str, scope_id: int, night_date: str) -> Path:
     return Path(cache_dir) / f"scope-{int(scope_id)}" / f"{night_date}.json"
 
 
-def save_plan(cache_dir: str, scope_id: int, plan: Dict[str, Any]) -> Optional[Path]:
-    """Write ``plan`` to the cache (atomically). Returns the path, or None if it has no night_date."""
-    night_date = plan.get("night_date")
+def save_plan(
+    cache_dir: str,
+    scope_id: int,
+    plan: Dict[str, Any],
+    cache_as: Optional[str] = None,
+) -> Optional[Path]:
+    """
+    Write ``plan`` to the cache (atomically).
+
+    The filename uses ``cache_as`` when given, otherwise ``plan["night_date"]``.
+    Returns the path, or None if there is no valid date to name the file.
+    The JSON content is left unchanged (including the backend ``night_date``).
+    """
+    night_date = cache_as if cache_as is not None else plan.get("night_date")
     if not night_date or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(night_date)):
         logger.warning("Night plan has no valid night_date; not caching it")
         return None
@@ -126,6 +137,8 @@ def fetch_night_plan(
     Raises ``LookupError`` when offline with nothing cached, or re-raises the
     request error when online fails with nothing cached.
     """
+    # Fallback/offline always load by this key. When online with no explicit date,
+    # the backend may return a different night_date (telescope TZ); cache under both.
     lookup_date = night_date or current_night_date()
     if not offline:
         try:
@@ -139,7 +152,14 @@ def fetch_night_plan(
             )
             return cached, SOURCE_CACHE
         try:
+            backend_date = plan.get("night_date")
             save_plan(cache_dir, scope_id, plan)
+            if (
+                backend_date
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(backend_date))
+                and str(backend_date) != lookup_date
+            ):
+                save_plan(cache_dir, scope_id, plan, cache_as=lookup_date)
             prune_cache(cache_dir, scope_id)
         except OSError as e:
             logger.warning(f"Could not cache the night plan in {cache_dir}: {e}")
