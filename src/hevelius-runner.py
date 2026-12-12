@@ -49,6 +49,8 @@ from cmd_volumes import cmd_volumes
 from cmd_telescope import cmd_telescope_list, cmd_telescope_set
 from cmd_doctor import cmd_doctor
 from cmd_projects import cmd_projects
+from cmd_night_plan import add_night_plan_parser, cmd_night_plan, night_plan_cache_dir
+from night_plan import current_night_date, fetch_night_plan, plan_projects, plan_tasks
 
 _LEVEL_ABBREV = {
     "DEBUG":    "DEBG",
@@ -124,6 +126,10 @@ class ObservatoryAutomation:
 
         self.current_sequence_path = None
         self.observatory_id = "default"  # Should be configured or determined
+        self.scope_id = int(self.config.get_api_config().get("scope_id"))
+        self.night_plan_cache_dir = night_plan_cache_dir(self.config)
+        # Night (YYYY-MM-DD) whose plan has already been fetched and handed to NINA.
+        self.planned_night: Optional[str] = None
 
 
     def run(self):
@@ -144,7 +150,8 @@ class ObservatoryAutomation:
 
             while True:
                 try:
-                    current_date = datetime.now().date()
+                    # NINA "local time - 12h" rule, so 01:00 still belongs to last evening's night
+                    current_date = current_night_date()
 
                     # Check if it's night time and execute night start script
                     if self.is_night_time():
@@ -164,35 +171,40 @@ class ObservatoryAutomation:
         finally:
             self.cleanup()
 
-    def process_night_plan(self, date: datetime.date):
+    def process_night_plan(self, night_date: str):
         """
-        Process the observation plan for a night.
+        Fetch the plan for a night (once per night) and hand its tasks to NINA.
 
         Args:
-            date: Date to process
+            night_date: Observing night, YYYY-MM-DD (NINA "local time - 12h" rule)
         """
+        if self.planned_night == night_date:
+            return
         try:
-            # Get night plan from API
-            tasks = self.api_client.get_night_plan(date.strftime("%Y-%m-%d"))
-            if not tasks:
+            # The backend has already filtered to observable, pending work; the
+            # cache covers a network blip at dusk.
+            plan, source = fetch_night_plan(
+                self.api_client,
+                self.scope_id,
+                cache_dir=self.night_plan_cache_dir,
+                night_date=night_date,
+            )
+            self.planned_night = night_date
+            self.logger.info(
+                f"Night plan for {night_date} ({source}): "
+                f"{len(plan_tasks(plan))} task(s), {len(plan_projects(plan))} project(s)"
+            )
+            pending_tasks = plan_tasks(plan)
+            if not pending_tasks:
+                # Projects aren't turned into NINA targets yet (OS-13).
                 self.logger.info("No tasks planned for tonight")
                 return
 
-            # Filter out completed tasks
-            pending_tasks = [
-                task for task in tasks
-                if self.api_client.check_task_status(task['task_id']) != 'completed'
-            ]
-
-            if not pending_tasks:
-                self.logger.info("All tasks for tonight are completed")
-                return
-
-            # Prepare sequence file
+            # Prepare sequence file (to be replaced by OS-13's generator)
             self.current_sequence_path = self.task_manager.prepare_sequence_file(
                 pending_tasks,
                 self.observatory_id,
-                date.strftime("%Y-%m-%d")
+                night_date
             )
 
             # Start NINA with the sequence
@@ -435,6 +447,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_view.add_argument("--name", help="Exact project name.")
     p_view.add_argument("--project-id", type=int, help="Numeric project_id.")
 
+    add_night_plan_parser(sub)
+
     repo_parser = sub.add_parser('volumes', help="Manages files repository (volumes)on local storage.")
     volumes_sub = repo_parser.add_subparsers(dest="volumes_cmd", metavar="SUBCOMMAND")
     rename_parser = volumes_sub.add_parser(
@@ -503,6 +517,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             return cmd_telescope_set(cm, args.identifier)
     if command == "project":
         return cmd_projects(cm, args)
+    if command == "night-plan":
+        return cmd_night_plan(cm, args)
     if args.command == "volumes":
         return cmd_volumes(cm, args)  # see cmd_volumes.py
 

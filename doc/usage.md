@@ -56,6 +56,31 @@ or
 python src/hevelius-runner.py project view --project-id 2
 ```
 
+## Night plan
+
+Fetch tonight's observing plan for the configured telescope (`api.scope_id`) and print it:
+
+```bash
+python src/hevelius-runner.py night-plan
+```
+
+The backend decides what is observable (altitude, sun, moon, mount limits) and in which
+order; the runner only fetches and shows it. Options:
+
+- `--date 2026-12-12` - a specific night, labelled by the NINA "local time - 12h" rule
+  (so 01:30 on the 13th belongs to the night of the 12th). Default: tonight.
+- `--strategy priority|setting_first` - order by priority (default) or west to east.
+- `--explain` - also list what was left out and why (e.g. `moon_too_close`).
+- `--offline` - don't contact the backend; print the cached plan for that night.
+
+Every successful fetch is saved to `paths.night_plan_cache_dir` (default `cache/night-plan`),
+one file per night, e.g. `cache\night-plan\scope-3\2026-12-12.json`; files older than
+14 days are removed. If the backend is unreachable, the cached plan for that night is
+used and the output says so. To have the plan ready before dusk even if the network
+drops later, schedule `night-plan` in Windows Task Scheduler for the afternoon. Without
+`--offline` or `--date`, the cache lookup assumes this PC's clock is in the telescope's
+time zone.
+
 ## Volumes
 
 Currently, the most useful command is volumes. It scan selected files and attempts to do

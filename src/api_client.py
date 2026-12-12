@@ -175,16 +175,37 @@ class APIClient:
         self.logger.warning("Unexpected telescopes response shape; returning empty list")
         return []
 
-    def get_night_plan(self, date: str) -> List[Dict[str, Any]]:
+    def get_night_plan(
+        self,
+        date: Optional[str] = None,
+        strategy: Optional[str] = None,
+        explain: bool = False,
+    ) -> Dict[str, Any]:
+        """
+        GET /api/night-plan for the configured scope_id (OpenAPI ``NightPlanResponse``).
+
+        ``date`` is the observing night (YYYY-MM-DD, NINA "local time - 12h" rule);
+        when omitted the backend uses the night in progress at the telescope.
+        Returns the whole response: night metadata plus ``items`` (each with
+        ``kind`` "task" or "project") and, when ``explain`` is set, ``excluded``.
+        """
         if self._scope_id is None:
             raise ValueError(
                 "scope_id is not configured; set api.scope_id in config.yaml "
                 "or use: hevelius-runner telescope set <id_or_name>"
             )
+        url = _join_api(self.base_url, "night-plan")
+        params: Dict[str, Any] = {"scope_id": self._scope_id}
+        if date:
+            params["date"] = date
+        if strategy:
+            params["strategy"] = strategy
+        if explain:
+            params["explain"] = "true"
+        self.logger.info(
+            f"Fetching night plan for {date or 'the current night'} (scope_id={self._scope_id})"
+        )
         try:
-            url = _join_api(self.base_url, "night-plan")
-            params = {"scope_id": self._scope_id}
-            self.logger.info(f"Fetching night plan for date: {date} (scope_id={self._scope_id})")
             response = self.session.get(
                 url,
                 params=params,
@@ -192,14 +213,21 @@ class APIClient:
                 headers=self._get_auth_headers(),
             )
             response.raise_for_status()
-            response_json = response.json()
-            tasks = response_json["tasks"]
-            self.logger.info(f"Retrieved {len(tasks)} tasks for {date}")
-            self.logger.debug(f"Tasks: {tasks}")
-            return tasks
         except requests.RequestException as e:
             self.logger.error(f"Failed to retrieve night plan: {str(e)}")
             raise
+        plan = response.json()
+        if not isinstance(plan, dict) or not isinstance(plan.get("items"), list):
+            if isinstance(plan, dict) and "tasks" in plan:
+                raise ValueError(
+                    "Night plan response uses the old {\"tasks\": [...]} shape; "
+                    "the backend is older than the night plan API rewrite (OS-4)"
+                )
+            raise ValueError("Unexpected night plan response: no 'items' list")
+        self.logger.info(
+            f"Retrieved night plan for {plan.get('night_date')}: {len(plan['items'])} item(s)"
+        )
+        return plan
 
     def update_task_status(self, task_id: str, status: str, fits_files: Optional[List[str]] = None) -> bool:
         try:
