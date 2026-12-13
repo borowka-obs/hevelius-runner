@@ -3,24 +3,21 @@
 ```
 hevelius-runner/
 ├── config/
-│   ├── config.yaml
-│   └── templates/
-│       └── sequence_template.json
+│   └── config.yaml.example
 ├── src/
-│   ├── hevelius-runner.py
+│   ├── hevelius-runner.py   # CLI entry + `run` loop
 │   ├── config_manager.py
 │   ├── api_client.py
-│   ├── task_manager.py
+│   ├── night_plan.py        # night plan fetch + cache (OS-12)
+│   ├── nina_sequence.py     # NINA sequence generator from the site skeleton (OS-13)
+│   ├── nina_profile.py      # reads NINA profile files (filters, file pattern)
+│   ├── nina_controller.py   # starts NINA -p -s -r -x, follows its log
+│   ├── night_run.py         # before/after_sequence hooks, per-target reporting
+│   ├── cmd_*.py             # subcommands
 │   ├── file_monitor.py
-│   ├── image_formats.py   # format-agnostic discovery + header reading
-│   ├── fits.py            # FITS-specific helpers (used by image_formats)
-│   ├── script_executor.py
-│   └── nina_controller.py
-├── scripts/
-│   ├── startup_script.py
-│   ├── night_start.py
-│   ├── night_end.py
-│   └── post_task.py
+│   ├── image_formats.py     # format-agnostic discovery + header reading
+│   └── fits.py              # FITS-specific helpers (used by image_formats)
+├── templates/nina-hevelius/ # example skeleton + NINA reference sequences
 └── requirements.txt
 ```
 

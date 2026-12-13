@@ -20,6 +20,7 @@ from api_client import APIClient
 from cmd_projects import _get_projects_from_endpoint
 from config_manager import ConfigManager
 from console_color import GREEN, ORANGE, RED, YELLOW, color_segment
+from nina_sequence import parse_target_name
 
 
 def _color(code: str, text: str) -> str:
@@ -310,6 +311,16 @@ def _match_project_for_file(
     tested with its status.
     """
     key = os.path.basename(filename)
+    # Frames from a generated NINA sequence carry the project id (HEV-P<id>) in
+    # OBJECT and the file name: match on it directly, before any regexp.
+    hev = parse_target_name(object_name) or parse_target_name(key)
+    if hev is not None and hev[0] == "project":
+        for project in projects:
+            try:
+                if int(project.get("project_id")) == hev[1]:
+                    return project, [(hev[1], "id", f"HEV-P{hev[1]}", True)]
+            except (TypeError, ValueError):
+                continue
     texts = _file_match_texts(key, object_name)
     tests: List[RegexpTestResult] = []
     matched_project: Optional[Dict[str, Any]] = None
@@ -977,7 +988,12 @@ def process_fits_file(client: APIClient,  fname, show_hdr: bool, verbose: int = 
 
     task = None
     if update_task:
-        task = get_task_by_filename(client, key)
+        hev = parse_target_name(object) or parse_target_name(key)
+        if hev is not None and hev[0] == "task":
+            # Generated NINA sequence: OBJECT/file name is HEV-T<task_id>.
+            task = (hev[1], None)
+        else:
+            task = get_task_by_filename(client, key)
 
     project = None
     regexp_tests: List[RegexpTestResult] = []
@@ -1117,6 +1133,9 @@ def task_update(client: APIClient, fname: str, task_id: int, verbose=False):
         "imagename": fname,
         "state": 6,
     }
+    if parse_target_name(payload.get("object")):
+        # OBJECT is the HEV-T/HEV-P id NINA got as target name, not the object's name.
+        payload["object"] = None
     payload = {k: v for k, v in payload.items() if v is not None}
     res = client.task_update(payload)
     if verbose:

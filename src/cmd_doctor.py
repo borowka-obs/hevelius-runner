@@ -6,7 +6,7 @@ from typing import Any, Callable
 
 from api_client import APIClient
 from config_manager import ConfigManager
-from console_color import GREEN, RED, color_segment
+from console_color import GREEN, RED, YELLOW, color_segment
 from cmd_volumes import _monitor_volumes_from_config
 
 logger = logging.getLogger(__name__)
@@ -18,6 +18,55 @@ def _ok() -> str:
 
 def _fail() -> str:
     return color_segment(RED, "FAILED", sys.stdout)
+
+
+def _warn() -> str:
+    return color_segment(YELLOW, "WARNING", sys.stdout)
+
+
+def _check_nina_setup(nina_cfg: dict) -> int:
+    """NINA profile, file pattern and skeleton sequence (OS-13). Returns 1 on a hard failure."""
+    from nina_profile import file_pattern_problems, load_profile
+    from nina_sequence import SkeletonError, load_skeleton, skeleton_warnings
+
+    code = 0
+    profile_id = str(nina_cfg.get("profile_id") or "").strip()
+    if not profile_id:
+        logger.warning(f"NINA profile — nina.profile_id not set (see `nina profiles`)  {_warn()}")
+    else:
+        try:
+            prof = load_profile(profile_id)
+            filters = ", ".join(prof.filters) or "no filter wheel filters"
+            logger.info(f"NINA profile — {prof.name!r} ({filters})  {_ok()}")
+            for problem in file_pattern_problems(prof.file_pattern):
+                logger.warning(f"NINA file pattern — {problem}  {_warn()}")
+        except (OSError, ValueError) as e:
+            code = 1
+            logger.error(f"NINA profile — {e}  {_fail()}")
+
+    skeleton = str(nina_cfg.get("skeleton_sequence") or "").strip()
+    if not skeleton:
+        logger.warning(f"NINA skeleton — nina.skeleton_sequence not set  {_warn()}")
+    else:
+        try:
+            root = load_skeleton(skeleton)
+            logger.info(f"NINA skeleton — {skeleton}  {_ok()}")
+            for w in skeleton_warnings(root):
+                logger.warning(f"NINA skeleton — {w}  {_warn()}")
+        except SkeletonError as e:
+            code = 1
+            logger.error(f"NINA skeleton — {e}  {_fail()}")
+
+    try:
+        from nina_controller import running_nina_processes
+
+        running = running_nina_processes()
+        if running:
+            pids = ", ".join(str(p.pid) for p in running)
+            logger.warning(f"NINA — running now (pid {pids}); `nina run` will refuse to start  {_warn()}")
+    except Exception:
+        pass
+    return code
 
 
 def cmd_doctor(cm: ConfigManager, api_client_factory: Callable[[dict], Any] = APIClient) -> int:
@@ -94,6 +143,8 @@ def cmd_doctor(cm: ConfigManager, api_client_factory: Callable[[dict], Any] = AP
         logger.error(f"NINA — executable not found: {exe!r}  {_fail()}")
     else:
         logger.info(f"NINA — {nina_path}  {_ok()}")
+    if _check_nina_setup(nina_cfg):
+        exit_code = 1
 
     volumes = _monitor_volumes_from_config(cm)
     if not volumes:

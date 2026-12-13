@@ -26,10 +26,23 @@ paths:
     - path: 'D:\astro\fits-archive'
 
 nina:
-  executable_path: C:/usr/NINA/nina.exe
+  executable_path: C:\Program Files\N.I.N.A. - Nighttime Imaging 'N' Astronomy\NINA.exe
+  # NINA profile the runner starts NINA with (-p). List them with: hevelius-runner nina profiles
+  profile_id: 00000000-0000-0000-0000-000000000000
+  # The site's skeleton sequence, saved from NINA's Advanced Sequencer: Start and End areas
+  # plus one target in the Targets area as the per-target template (see doc/nina-integration.md).
+  skeleton_sequence: templates/nina-hevelius/hakos-skeleton.json
+  # Filter names this telescope has, used when the NINA profile has no filter wheel list.
+  # filters: [L, R, G, B, Ha, OIII, SII]
+  # Frames to plan for a project subframe that has no goal count.
+  open_ended_frames: 10
+  # Seconds to wait for NINA to start the sequence before killing it.
+  start_timeout: 90
 
+# Optional scripts run by `nina run` (.py, .ps1, .bat/.cmd or an executable). They get
+# HEVELIUS_HOOK, HEVELIUS_NIGHT_DATE and HEVELIUS_SEQUENCE in the environment; after_sequence
+# also HEVELIUS_NINA_LOG and HEVELIUS_NINA_FINISHED (1/0). A failing before_sequence stops
+# NINA from being started.
 scripts:
-  startup_script: scripts/startup_script.py
-  night_start_script: scripts/night_start.py
-  night_end_script: scripts/night_end.py
-  post_task_script: scripts/post_task.py
+  # before_sequence: scripts\before_sequence.ps1
+  # after_sequence: scripts\after_sequence.ps1

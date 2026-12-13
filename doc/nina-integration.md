@@ -244,6 +244,79 @@ Observed with no gear connected: each step that needs a device fails and NINA go
 (`ErrorBehavior: 0`), and a target whose *Loop while safe* finds no Safety Monitor is skipped as
 unsafe. NINA never aborts the whole sequence on its own.
 
+## OS-13 implementation (2026-12-13)
+
+What the runner does now (`nina sequence`, `nina run`, `nina report`; see [usage](usage.md)):
+
+- **Generator** (`src/nina_sequence.py`): copies the skeleton, keeps Start/End, clones the first
+  target once per plan item. In each clone it sets `Name` (human label), `Target.TargetName`,
+  `PositionAngle` (project `rotation`), and every `InputCoordinates` block equal to the template
+  target's own (Target, Center, Loop while Above Horizon, Center after drift; the Sun altitude
+  condition's dummy coordinates differ and are left alone). The template's exposure block, the
+  first *Smart Exposure* or *Take Many Exposures* plus the *Switch Filter* steps right before it, is
+  replaced by one copy per filter: filter, `ExposureTime`, binning (tasks), and the loop's
+  `Iterations` = frames. Other exposure blocks in the template are dropped. If the target has
+  conditions, its *Loop For Iterations* is set to 1 (added if missing), so a target with only
+  *Loop while Above Horizon* doesn't repeat until it sets. Run-state fields are reset everywhere,
+  `$id`s renumbered, and `$ref`s that pointed into the removed template target (possible from
+  the End area) replaced by copies of the object.
+- **Ids:** a task is `HEV-T<task_id>`. A project is **one** target `HEV-P<project_id>` with one
+  exposure block per pending subframe, so it gets one slew and centring instead of one per
+  filter; the subframe is found from the frame's filter and exposure time, as
+  `volumes --projects` already does. This replaces the `HEV-P42-S7` form suggested above.
+- **Filters:** the `FilterInfo` for a filter is copied from the skeleton when it has one by that
+  name; the position comes from the NINA profile's filter wheel list, else -1. With -1 an
+  unknown name resolves to no filter (the step fails) instead of silently to the wrong slot.
+  Plan items whose filters aren't in the profile (or `nina.filters`) are left out up front.
+- **Launcher** (`src/nina_controller.py`): checks the executable, the profile file, that the
+  sequence parses as a full root, and that no `NINA.exe` runs; starts `-p -s -r -x`; finds the
+  log by PID and waits for `Starting sequence from command line options` (kills NINA after
+  `nina.start_timeout`); then follows the log until NINA exits.
+- **Progress** (`src/night_run.py`): from the log, `Starting/Finishing … DeepSkyObjectContainer
+  … Target: HEV-…` (status from the `Items[STATE]` counts: all skipped = skipped, any finished =
+  finished, else failed) and `Saved image to <path>`. **NINA saves images in the background**:
+  the last frame of a target is usually logged *after* the target's Finishing line (seen in
+  every simulator run). So frames are reported in batches, at each target end for the targets
+  not running, and the rest after NINA exits; a project subframe's `count` goes up per batch, a
+  task gets `imagename` + state 6 once. A frame belongs to the `HEV-…` id in its path, else to
+  the running target.
+- **Hooks:** `scripts.before_sequence` / `scripts.after_sequence` only, run synchronously.
+- **`volumes`** (OS-14 folded in): `HEV-P<id>` in OBJECT or the file name matches that project
+  before any regexp; `HEV-T<id>` gives the task directly, and `task-update` no longer overwrites
+  the task's object name with the id.
+
+Verified end to end on the dev PC (NINA 3.2.0.9001, simulator profile) with `nina run --dry-run`
+on a generated three-target sequence (one task, one target that never rises, one project with two
+subframes): 1 + 4 frames saved into `HEV-T512\` and `HEV-P42\`, the low target skipped, every
+frame attributed to the right target, hooks run, NINA exited by itself. The same with the real
+Hakos skeleton in daytime: every target skipped by the Sun altitude condition, Start/End ran.
+
+Not verified: real gear (filter name resolution with a real filter wheel, centring, autofocus,
+meridian flip), and reporting against a live backend (unit-tested only).
+
+## Deployment checklist
+
+Once per observatory PC (`doctor` checks the items marked *doctor*):
+
+1. `nina.executable_path`, and `nina.profile_id`: the id of the NINA profile with the real
+   gear (`nina profiles` lists them). *doctor*
+2. **File pattern** (NINA *Options → Imaging → File pattern*): must contain `$$TARGETNAME$$`
+   and a timestamp (`$$DATETIME$$`). *doctor* Hakos uses
+   `$$TARGETNAME$$\$$FILTER$$\$$DATETIME$$_$$TARGETNAME$$_$$FILTER$$_$$EXPOSURETIME$$s_$$IMAGETYPE$$_$$FRAMENR$$`.
+3. **Filter names** in the profile's filter wheel must equal the Hevelius filter names exactly
+   (Hakos: `L, R, G, B, Ha, OIII, SII`).
+4. **Skeleton sequence** (`nina.skeleton_sequence`), saved from NINA's Advanced Sequencer: *doctor*
+   - Start area: **Connect All Equipment** first (NINA started by the runner connects nothing
+     by itself; the Hakos sequences are connected by hand), then unpark, cooling, dome, …;
+   - Targets area: one target with the steps and triggers every Hevelius target should get, and
+     one Smart Exposure (or Take Many Exposures) as the per-filter block;
+   - End area: park, warm-up, close dome, disconnect.
+
+   `templates/nina-hevelius/hakos-skeleton.json` is an example (Connect All Equipment added).
+5. Close NINA before the runner starts it: the runner does not use an open NINA. *doctor warns*
+6. Optional `scripts.before_sequence` / `scripts.after_sequence`.
+7. First real run: in daytime with the camera capped, `nina run --dry-run`.
+
 ## Reproducing
 
 ```powershell

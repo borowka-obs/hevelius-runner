@@ -275,7 +275,7 @@ def test_cli_parses_night_plan(runner_mod):
     assert args.explain and args.offline
 
 
-def _run_app(runner_mod, tmp_path, client, start_ok=True, prepare=None):
+def _run_app(runner_mod, monkeypatch, tmp_path, client, started=True, generate=None, targets=("t",)):
     import logging
 
     app = object.__new__(runner_mod.ObservatoryAutomation)
@@ -283,72 +283,84 @@ def _run_app(runner_mod, tmp_path, client, start_ok=True, prepare=None):
     app.scope_id = 3
     app.night_plan_cache_dir = str(tmp_path)
     app.planned_night = None
-    app.observatory_id = "default"
     app.api_client = client
-    prepared = []
-    app.task_manager = SimpleNamespace(
-        prepare_sequence_file=prepare
-        or (lambda tasks, obs, night: prepared.append((tasks, night)) or "seq.json")
+    app.config = SimpleNamespace()
+    app.nina_settings = SimpleNamespace()
+    generated = []
+    runs = []
+
+    def fake_generate(settings, plan, output=None, out=None):
+        generated.append(plan)
+        return "seq.json", list(targets)
+
+    monkeypatch.setattr(runner_mod, "generate", generate or fake_generate)
+    monkeypatch.setattr(
+        runner_mod,
+        "run_sequence",
+        lambda cm, settings, path, night, client=None, dry_run=False: runs.append((path, night)) or (started, 0),
     )
-    app.nina_controller = SimpleNamespace(start_sequence=lambda path, cb: start_ok)
-    app.handle_nina_status = lambda status: None
-    return app, prepared
+    return app, generated, runs
 
 
-def test_run_loop_fetches_once_per_night_and_passes_tasks(runner_mod, tmp_path):
-    app, prepared = _run_app(runner_mod, tmp_path, _FakeClient(plan=_plan()))
+def test_run_loop_fetches_once_per_night_and_runs_nina(runner_mod, monkeypatch, tmp_path):
+    app, generated, runs = _run_app(runner_mod, monkeypatch, tmp_path, _FakeClient(plan=_plan()))
     app.process_night_plan("2026-12-12")
     app.process_night_plan("2026-12-12")
     assert len(app.api_client.calls) == 1
     assert app.planned_night == "2026-12-12"
-    assert [t["task_id"] for t in prepared[0][0]] == [501]
-    assert prepared[0][1] == "2026-12-12"
+    assert [i["kind"] for i in generated[0]["items"]] == ["task", "project"]
+    assert runs == [("seq.json", "2026-12-12")]
 
 
-def test_run_loop_retries_when_nina_start_fails(runner_mod, tmp_path):
-    app, _ = _run_app(runner_mod, tmp_path, _FakeClient(plan=_plan()), start_ok=False)
+def test_run_loop_retries_when_nina_does_not_start(runner_mod, monkeypatch, tmp_path):
+    app, _, runs = _run_app(runner_mod, monkeypatch, tmp_path, _FakeClient(plan=_plan()), started=False)
     app.process_night_plan("2026-12-12")
     assert app.planned_night is None
-    app.nina_controller = SimpleNamespace(start_sequence=lambda path, cb: True)
+    monkeypatch.setattr(runner_mod, "run_sequence", lambda *a, **k: (True, 2))
     app.process_night_plan("2026-12-12")
+    # NINA started (even if it quit early): not relaunched the same night.
     assert app.planned_night == "2026-12-12"
     assert len(app.api_client.calls) == 2
 
 
-def test_run_loop_retries_when_prepare_raises(runner_mod, tmp_path):
+def test_run_loop_retries_when_generate_raises(runner_mod, monkeypatch, tmp_path):
     def boom(*a, **k):
         raise RuntimeError("seq write failed")
 
-    app, _ = _run_app(runner_mod, tmp_path, _FakeClient(plan=_plan()), prepare=boom)
+    app, _, runs = _run_app(runner_mod, monkeypatch, tmp_path, _FakeClient(plan=_plan()), generate=boom)
     app.process_night_plan("2026-12-12")
     assert app.planned_night is None
+    assert runs == []
     assert len(app.api_client.calls) == 1
 
 
-def test_run_loop_does_not_mark_planned_when_fetch_fails(runner_mod, tmp_path):
-    app, _ = _run_app(
-        runner_mod, tmp_path, _FakeClient(error=requests.ConnectionError("down"))
+def test_run_loop_marks_planned_when_no_targets(runner_mod, monkeypatch, tmp_path):
+    app, _, runs = _run_app(runner_mod, monkeypatch, tmp_path, _FakeClient(plan=_plan()), targets=())
+    app.process_night_plan("2026-12-12")
+    assert app.planned_night == "2026-12-12"
+    assert runs == []
+
+
+def test_run_loop_does_not_mark_planned_when_fetch_fails(runner_mod, monkeypatch, tmp_path):
+    app, _, _ = _run_app(
+        runner_mod, monkeypatch, tmp_path, _FakeClient(error=requests.ConnectionError("down"))
     )
     app.process_night_plan("2026-12-12")
     assert app.planned_night is None
 
 
-def test_run_loop_marks_planned_when_no_tasks(runner_mod, tmp_path):
-    app, prepared = _run_app(runner_mod, tmp_path, _FakeClient(plan=_plan(items=[])))
+def test_run_loop_marks_planned_when_plan_empty(runner_mod, monkeypatch, tmp_path):
+    app, generated, _ = _run_app(runner_mod, monkeypatch, tmp_path, _FakeClient(plan=_plan(items=[])))
     app.process_night_plan("2026-12-12")
     app.process_night_plan("2026-12-12")
     assert app.planned_night == "2026-12-12"
-    assert prepared == []
+    assert generated == []
     assert len(app.api_client.calls) == 1
 
 
 def test_observatory_automation_init_requires_scope_id(runner_mod, monkeypatch):
     monkeypatch.setattr(runner_mod, "setup_logging", lambda: None)
     monkeypatch.setattr(runner_mod, "APIClient", lambda cfg: object())
-    monkeypatch.setattr(runner_mod, "TaskManager", lambda cfg: object())
-    monkeypatch.setattr(runner_mod, "FileMonitor", lambda cfg: object())
-    monkeypatch.setattr(runner_mod, "ScriptExecutor", lambda cfg: object())
-    monkeypatch.setattr(runner_mod, "NINAController", lambda cfg: object())
     cm = SimpleNamespace(
         get_api_config=lambda: {
             "base_url": "https://h.example/api/",
