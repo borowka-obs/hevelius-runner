@@ -4,7 +4,7 @@
 
 - New `nina` command (OS-13): `nina sequence` writes a NINA 3.2 Advanced Sequencer file for
   the night plan from the site's skeleton sequence (`nina.skeleton_sequence`: Start/End kept,
-  first target cloned per plan item as `HEV-T<task>` / `HEV-P<project>`, one exposure block per
+  first target cloned per plan item as `<object> HEV-T<task>` / `<project name> HEV-P<project>`, one exposure block per
   filter, counters reset); `nina run` also starts NINA with `-p <nina.profile_id> -s -r -x`
   (refusing when NINA is already open, killing it if the sequence doesn't start), follows
   NINA's log and reports frames to the backend as each target finishes; `nina report LOG`

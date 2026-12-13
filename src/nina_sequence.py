@@ -26,6 +26,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
@@ -74,19 +75,47 @@ class SequenceTarget:
     dec_deg: float
     position_angle: float = 0.0
     exposures: List[ExposurePlan] = field(default_factory=list)
+    name: Optional[str] = None  # object (task) or project name
 
     @property
     def target_name(self) -> str:
-        return target_name(self.kind, self.item_id)
+        return target_name(self.kind, self.item_id, self.name)
 
     @property
     def frames(self) -> int:
         return sum(e.count for e in self.exposures)
 
 
-def target_name(kind: str, item_id: int) -> str:
-    """The NINA ``TargetName`` for a plan item: ``HEV-T512`` or ``HEV-P42``."""
-    return f"HEV-{'T' if kind == 'task' else 'P'}{int(item_id)}"
+_UNSAFE = re.compile(r'[\\/:*?"<>|$]+')
+MAX_NAME_LEN = 48
+# Letters NFKD doesn't split into ASCII + accent
+_NO_DECOMPOSITION = str.maketrans({"ł": "l", "Ł": "L", "đ": "d", "Đ": "D", "ø": "o", "Ø": "O", "ß": "ss",
+                                   "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE"})
+
+
+def safe_name(name: Optional[str]) -> str:
+    """
+    A name that survives as a NINA target name, FITS ``OBJECT`` value and folder name:
+    ASCII only (NINA folds the rest anyway), no path or pattern characters, single spaces.
+    """
+    if not name:
+        return ""
+    text = str(name).translate(_NO_DECOMPOSITION)
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    text = _UNSAFE.sub("-", text)
+    text = " ".join(text.split()).strip(" .-")
+    return text[:MAX_NAME_LEN].rstrip(" .-")
+
+
+def target_name(kind: str, item_id: int, name: Optional[str] = None) -> str:
+    """
+    The NINA ``TargetName`` for a plan item, e.g. ``omega centauri HEV-P2`` or ``M31 HEV-T512``
+    (just ``HEV-P2`` without a name). It names the image folder, so a project keeps one folder
+    for all its nights; the ``HEV-…`` id is what frames are matched by.
+    """
+    ident = f"HEV-{'T' if kind == 'task' else 'P'}{int(item_id)}"
+    prefix = safe_name(name)
+    return f"{prefix} {ident}" if prefix else ident
 
 
 def parse_target_name(text: Optional[str]) -> Optional[Tuple[str, int]]:
@@ -164,6 +193,7 @@ def targets_from_plan(
                     ra_hours=ra,
                     dec_deg=dec,
                     exposures=[ExposurePlan(filt, exp, 1, binning)],
+                    name=task.get("object"),
                 )
             )
         elif kind == "project":
@@ -206,6 +236,7 @@ def targets_from_plan(
                     dec_deg=dec,
                     position_angle=rotation if rotation is not None else 0.0,
                     exposures=exposures,
+                    name=project.get("name"),
                 )
             )
         else:

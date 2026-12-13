@@ -72,7 +72,7 @@ _DSO = re.compile(
     r"^(?P<what>Starting|Finishing) Category: \* Instruction Set \*, "
     r"Container: NINA\.Sequencer\.Container\.DeepSkyObjectContainer\b(?P<rest>.*)$"
 )
-_TARGET = re.compile(r"Target: (?P<name>\S+) RA:")
+_TARGET = re.compile(r"Target: (?P<name>.+?) RA: ")
 _ITEMS = re.compile(r"Items\[(?P<state>[A-Z]+)\]: (?P<n>\d+)")
 _SAVED = re.compile(r"^Saved image to (?P<path>.+?)\s*$")
 

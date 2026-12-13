@@ -96,12 +96,18 @@ writes the sequence for tonight's plan to `paths.output_dir` (e.g.
 plan item becomes one NINA target, a copy of the first target in the site's skeleton
 sequence (`nina.skeleton_sequence`):
 
-- a task becomes target `HEV-T<task_id>` with one frame in its filter, exposure and binning;
-- a project becomes target `HEV-P<project_id>` with one exposure block per pending
-  subframe (`goal_count - count` frames, or `nina.open_ended_frames` without a goal).
+- a task becomes target `<object> HEV-T<task_id>` (e.g. `M31 HEV-T512`) with one frame in
+  its filter, exposure and binning;
+- a project becomes target `<project name> HEV-P<project_id>` (e.g. `omega centauri HEV-P2`)
+  with one exposure block per pending subframe (`goal_count - count` frames, or
+  `nina.open_ended_frames` without a goal).
 
-The `HEV-…` target name is what NINA writes into the FITS `OBJECT` header and the file
-name, so the frames can be matched back without guessing. Plan items in filters the NINA
+The target name is what NINA writes into the FITS `OBJECT` header and, through
+`$$TARGETNAME$$` in the file pattern, into the folder and file names. So a project keeps one
+readable folder for all its nights, and the `HEV-…` id in it lets the runner and `volumes`
+match frames back without guessing. The name is cut to 48 characters and folded to ASCII,
+with characters such as `\ / : * ?` replaced by `-`. In NINA's sequencer the container is
+labelled `omega centauri (project 2)`. Plan items in filters the NINA
 profile's filter wheel doesn't have are left out (and listed). Options: `--date`,
 `--offline` (use the cached plan), `-o FILE`.
 
