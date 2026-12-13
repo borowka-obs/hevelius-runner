@@ -203,7 +203,10 @@ class NinaLauncher:
         if not self.executable or not self.executable.is_file():
             raise NinaError(f"NINA executable not found: {self.executable} (set nina.executable_path)")
         if not self.profile_id:
-            raise NinaError("nina.profile_id is not set (the id of the NINA profile to run with)")
+            raise NinaError(
+                "nina.profile_id is not set. Run `hevelius-runner nina profiles` and add the id to the "
+                "config:\n  nina:\n    profile_id: <Profile id>"
+            )
         prof = profile_path(self.profile_id, self.profiles_directory)
         if not prof.is_file():
             raise NinaError(f"NINA profile {self.profile_id} not found ({prof}); NINA would exit at once")

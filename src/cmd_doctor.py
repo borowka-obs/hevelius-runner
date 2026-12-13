@@ -32,7 +32,12 @@ def _check_nina_setup(nina_cfg: dict) -> int:
     code = 0
     profile_id = str(nina_cfg.get("profile_id") or "").strip()
     if not profile_id:
-        logger.warning(f"NINA profile — nina.profile_id not set (see `nina profiles`)  {_warn()}")
+        logger.warning(
+            f"NINA profile — nina.profile_id not set  {_warn()}\n"
+            "     Run `hevelius-runner nina profiles` and put the profile id under `nina:` in the config:\n"
+            "       nina:\n"
+            "         profile_id: <Profile id>"
+        )
     else:
         try:
             prof = load_profile(profile_id)
@@ -46,7 +51,13 @@ def _check_nina_setup(nina_cfg: dict) -> int:
 
     skeleton = str(nina_cfg.get("skeleton_sequence") or "").strip()
     if not skeleton:
-        logger.warning(f"NINA skeleton — nina.skeleton_sequence not set  {_warn()}")
+        logger.warning(
+            f"NINA skeleton — nina.skeleton_sequence not set  {_warn()}\n"
+            "     Set it to the site's skeleton sequence saved from NINA (see doc/nina-integration.md,\n"
+            "     'Deployment checklist'), e.g. the example in the repo:\n"
+            "       nina:\n"
+            "         skeleton_sequence: templates/nina-hevelius/hakos-skeleton.json"
+        )
     else:
         try:
             root = load_skeleton(skeleton)

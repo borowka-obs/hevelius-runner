@@ -110,7 +110,10 @@ def generate(
     """Build and write the sequence for ``plan``. Returns ``(path or None, targets)``."""
     out = out or sys.stdout
     if not settings.skeleton:
-        _err("nina.skeleton_sequence is not set (the site's skeleton sequence saved from NINA)")
+        _err(
+            "nina.skeleton_sequence is not set. Add the site's skeleton sequence (saved from NINA) to "
+            "the config, e.g.\n  nina:\n    skeleton_sequence: templates/nina-hevelius/hakos-skeleton.json"
+        )
         return None, []
     profile = settings.profile()
     allowed = settings.allowed_filters(profile)
