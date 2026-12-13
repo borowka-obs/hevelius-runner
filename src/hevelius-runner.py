@@ -2,18 +2,16 @@
 # This is the entry point for the hevelius-runner code: the CLI (argparse
 # subcommands) and the `run` automation loop.
 #
-# The loop checks once a minute whether it is night; once per night it fetches
-# the night plan (OS-12), writes the NINA sequence from the site skeleton and
-# runs NINA on it with the before/after_sequence hooks, reporting frames per
-# target as they come in (OS-13, see cmd_nina.py). Scheduling from the plan's
-# own sunset time and early-exit handling are OS-15.
+# Once per night the loop fetches the night plan (OS-12), waits until the plan's
+# sunset (+ run.start_after_sunset), writes the NINA sequence from the site
+# skeleton and runs NINA on it with the before/after_sequence hooks, reporting
+# frames per target as they come in (OS-13, see cmd_nina.py), and records the
+# outcome, including a NINA that quit early (OS-15, see night_loop.py).
 
 import argparse
 import copy
 import logging
 import sys
-import time
-from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import List, Dict, Optional
@@ -30,7 +28,8 @@ from cmd_doctor import cmd_doctor
 from cmd_projects import cmd_projects, _scope_id_from_config
 from cmd_night_plan import add_night_plan_parser, cmd_night_plan, night_plan_cache_dir
 from cmd_nina import NinaSettings, add_nina_parser, cmd_nina, generate, run_sequence
-from night_plan import current_night_date, fetch_night_plan, plan_projects, plan_tasks
+from night_loop import NightLoop
+from night_schedule import RunSettings
 
 _LEVEL_ABBREV = {
     "DEBUG":    "DEBG",
@@ -91,8 +90,8 @@ def setup_logging():
 
 
 class ObservatoryAutomation:
-    def __init__(self, config: ConfigManager):
-        """Initialize the observatory automation system."""
+    def __init__(self, config: ConfigManager, once: bool = False):
+        """The `run` command: the unattended night loop (see night_loop.py)."""
         setup_logging()
         self.logger = logging.getLogger(__name__)
 
@@ -107,95 +106,31 @@ class ObservatoryAutomation:
                 "Then: hevelius-runner telescope set <id_or_name>"
             )
         self.scope_id = scope_id
-        self.night_plan_cache_dir = night_plan_cache_dir(self.config)
-        # Night (YYYY-MM-DD) that was handled: nothing to observe, or NINA started the
-        # sequence (whatever happened after). Left unset when the plan couldn't be
-        # fetched, the sequence couldn't be written or NINA couldn't be started, so
-        # the next loop tick retries.
-        self.planned_night: Optional[str] = None
+        self.loop = NightLoop(
+            client=self.api_client,
+            scope_id=scope_id,
+            cache_dir=night_plan_cache_dir(self.config),
+            output_dir=self.nina_settings.output_dir,
+            settings=RunSettings.from_config(self.config),
+            generate=lambda plan: generate(self.nina_settings, plan),
+            run_sequence=lambda path, night, window=None, attempt=None: run_sequence(
+                self.config, self.nina_settings, path, night, client=self.api_client, window=window, attempt=attempt
+            ),
+            once=once,
+        )
 
-    def run(self):
-        """Main execution loop of the automation system."""
+    def run(self) -> int:
+        """Run nights until stopped (with once: until one night is handled). Returns an exit code."""
         try:
             self.logger.info(f"Starting hevelius-runner {get_version()}")
-            self.api_client.connect()
-
-            while True:
-                try:
-                    # NINA "local time - 12h" rule, so 01:00 still belongs to last evening's night
-                    if self.is_night_time():
-                        self.process_night_plan(current_night_date())
-                    time.sleep(60)
-                except KeyboardInterrupt:
-                    self.logger.info("Received shutdown signal")
-                    break
-                except Exception as e:
-                    self.logger.error(f"Error in main loop: {str(e)}", exc_info=True)
-                    time.sleep(300)  # Wait 5 minutes before retry
+            try:
+                self.api_client.connect()
+            except Exception as e:
+                # NightLoop._fetch retries login; a cached plan can still cover dusk.
+                self.logger.error(f"Cannot log in to the backend: {e}")
+            return self.loop.run()
         finally:
             self.logger.info("Shutdown complete")
-
-    def process_night_plan(self, night_date: str):
-        """
-        Fetch the plan for a night, write the NINA sequence and run NINA on it
-        (blocking until NINA exits). Done once per night.
-
-        Args:
-            night_date: Observing night, YYYY-MM-DD (NINA "local time - 12h" rule)
-        """
-        if self.planned_night == night_date:
-            return
-        try:
-            # The backend has already filtered to observable, pending work; the
-            # cache covers a network blip at dusk.
-            plan, source = fetch_night_plan(
-                self.api_client,
-                self.scope_id,
-                cache_dir=self.night_plan_cache_dir,
-                night_date=night_date,
-            )
-            self.logger.info(
-                f"Night plan for {night_date} ({source}): "
-                f"{len(plan_tasks(plan))} task(s), {len(plan_projects(plan))} project(s)"
-            )
-            if not plan.get("items"):
-                self.logger.info("Nothing planned for tonight")
-                self.planned_night = night_date
-                return
-
-            path, targets = generate(self.nina_settings, plan)
-            if path is None:
-                self.logger.error("Could not write the NINA sequence; will retry on the next loop")
-                return
-            if not targets:
-                self.logger.info("No plan item could be turned into a NINA target tonight")
-                self.planned_night = night_date
-                return
-
-            started, code = run_sequence(
-                self.config, self.nina_settings, path, night_date, client=self.api_client
-            )
-            if started:
-                # Don't relaunch NINA on the same night, even if it quit early (OS-15).
-                self.planned_night = night_date
-                self.logger.info(f"Night {night_date} done (exit code {code})")
-            else:
-                self.logger.error("NINA did not start the sequence; will retry on the next loop")
-
-        except Exception as e:
-            self.logger.error(f"Error processing night plan: {str(e)}", exc_info=True)
-
-    def is_night_time(self) -> bool:
-        """
-        Check if it's currently night time for observations.
-
-        Returns:
-            bool: True if it's night time
-        """
-        # This is a simplified check - should be replaced with proper
-        # astronomical twilight calculations for your location (OS-15)
-        current_hour = datetime.now().hour
-        return 18 <= current_hour or current_hour <= 6
 
 
 def _require_loaded_config(cm: ConfigManager) -> int:
@@ -216,7 +151,7 @@ def cmd_config(cm: ConfigManager) -> int:
 
 
 
-def cmd_run(cm: ConfigManager) -> int:
+def cmd_run(cm: ConfigManager, once: bool = False) -> int:
     code = _require_loaded_config(cm)
     if code != 0:
         return code
@@ -227,9 +162,9 @@ def cmd_run(cm: ConfigManager) -> int:
             file=sys.stderr,
         )
         return 1
-    app = ObservatoryAutomation(cm)
-    app.run()
-    return 0
+    app = ObservatoryAutomation(cm, once=once)
+    code = app.run()
+    return code if isinstance(code, int) else 0
 
 
 def cmd_version(args: argparse.Namespace, cm: ConfigManager) -> int:
@@ -301,7 +236,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to YAML configuration; place this option before COMMAND (default: config/config.yaml)",
     )
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
-    sub.add_parser("run", help="Start the automation loop.")
+    run_parser = sub.add_parser(
+        "run",
+        help="Run the nights unattended: wait for sunset, then night plan + NINA sequence + NINA + reporting.",
+    )
+    run_parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Handle one night (tonight, or the next one if tonight is over), then exit with its result.",
+    )
     sub.add_parser("config", help="Print effective configuration (password redacted).")
     sub.add_parser(
         "doctor",
@@ -398,7 +341,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     cm = ConfigManager(args.config)
 
     if command == "run":
-        return cmd_run(cm)
+        return cmd_run(cm, once=bool(getattr(args, "once", False)))
     if command == "config":
         return cmd_config(cm)
     if command == "doctor":

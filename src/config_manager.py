@@ -75,6 +75,11 @@ class ConfigManager:
             return {}
         return dict(self.raw.get("nina") or {})
 
+    def get_run_config(self) -> Dict[str, Any]:
+        if not self.loaded or not self.raw:
+            return {}
+        return dict(self.raw.get("run") or {})
+
     def get_scripts_config(self) -> Dict[str, Any]:
         if not self.loaded or not self.raw:
             return {}

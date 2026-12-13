@@ -297,6 +297,27 @@ Hakos skeleton in daytime: every target skipped by the Sun altitude condition, S
 Not verified: real gear (filter name resolution with a real filter wheel, centring, autofocus,
 meridian flip), and reporting against a live backend (unit-tested only).
 
+## OS-15: the unattended night (2026-12-13)
+
+`run` waits for the plan's sunset (`night_start_utc` + `run.start_after_sunset`), then does what
+`nina run` does, once per night; see [A night with hevelius-runner](night-operation.md).
+
+- **Darkness is the skeleton's job.** The template target's *Loop until Sun Altitude* condition
+  skips a target when the Sun is too high at the moment it starts (§4), so starting NINA at
+  sunset with no wait would skip every target. The Start area gets *Wait if Sun Altitude*
+  (`NINA.Sequencer.SequenceItem.Utility.WaitForSunAltitude`, same `WaitLoopData` as the
+  condition: `Offset` −18, `Comparator` 3). Verified on NINA 3.2.0.9001: it logs
+  `Comparator: GREATER_THAN` and **waits while the Sun is above `Offset`**: with −18 and the
+  Sun at −26° it went straight on; with −80 it was still waiting 4 minutes later. Starting at
+  sunset leaves the Start area time to connect and cool before it ends.
+- **NINA quitting early** (no `Advanced Sequence finished` in the log): the frames are reported,
+  `after_sequence` runs with `HEVELIUS_NIGHT_OUTCOME=ended_early`, the night is recorded as
+  `ended_early`, and NINA is not started again that night. Verified by killing NINA during
+  the wait: exit code 2, record written.
+- **Night record** `paths.output_dir\night-<date>-scope<id>.json`: one entry per attempt
+  (outcome, sunset/sunrise, times, NINA log, targets with status and frames). It is also how a
+  restarted runner knows NINA already ran tonight. Nothing new goes to the backend.
+
 ## Deployment checklist
 
 Once per observatory PC (`doctor` checks the items marked *doctor*):
@@ -310,15 +331,24 @@ Once per observatory PC (`doctor` checks the items marked *doctor*):
    (Hakos: `L, R, G, B, Ha, OIII, SII`).
 4. **Skeleton sequence** (`nina.skeleton_sequence`), saved from NINA's Advanced Sequencer: *doctor*
    - Start area: **Connect All Equipment** first (NINA started by the runner connects nothing
-     by itself; the Hakos sequences are connected by hand), then unpark, cooling, dome, …;
+     by itself; the Hakos sequences are connected by hand), then **Wait if Sun Altitude**
+     (`run` starts NINA around sunset, and a target whose Sun altitude condition is false
+     when it starts is skipped, not waited for), then unpark, cooling, dome, …; *doctor warns*
+     about a missing wait;
    - Targets area: one target with the steps and triggers every Hevelius target should get, and
      one Smart Exposure (or Take Many Exposures) as the per-filter block;
    - End area: park, warm-up, close dome, disconnect.
 
-   `templates/nina-hevelius/hakos-skeleton.json` is an example (Connect All Equipment added).
+   `templates/nina-hevelius/hakos-skeleton.json` is an example (Connect All Equipment and
+   *Wait if Sun Altitude* −18° added).
 5. Close NINA before the runner starts it: the runner does not use an open NINA. *doctor warns*
 6. Optional `scripts.before_sequence` / `scripts.after_sequence`.
-7. First real run: in daytime with the camera capped, `nina run --dry-run`.
+7. First real run: with the camera capped, `nina run --dry-run`. In daytime the wait for
+   darkness holds NINA in the Start area; to go through the whole sequence in daytime, point
+   `nina.skeleton_sequence` at a copy without the wait (the targets are then skipped by their
+   Sun condition).
+8. Schedule the nights: `run --once` daily from Task Scheduler, see
+   [A night with hevelius-runner](night-operation.md#automatic-run).
 
 ## Reproducing
 

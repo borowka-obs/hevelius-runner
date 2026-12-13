@@ -73,6 +73,8 @@ order; the runner only fetches and shows it. Options:
 - `--explain` - also list what was left out and why (e.g. `moon_too_close`).
 - `--offline` - don't contact the backend; print the cached plan for that night.
 
+The last line says when `run` would start NINA that night (sunset + `run.start_after_sunset`).
+
 Every successful fetch is saved to `paths.night_plan_cache_dir` (default `cache/night-plan`),
 keyed by the backend `night_date`, e.g. `cache\night-plan\scope-3\2026-12-12.json`; files
 older than 14 days are removed. If that date differs from the local "tonight" label (PC vs
@@ -127,7 +129,10 @@ does the same and then runs the night:
    subframe its count raised by the frames taken;
 5. after NINA exits, runs the `scripts.after_sequence` hook.
 
-Exit code 0 when the sequence finished, 2 when NINA quit before the end, 1 on errors.
+Exit code 0 when the sequence finished, 2 when NINA quit before the end, 1 on errors. Each run
+is added to the night record `paths.output_dir\night-<date>-scope<id>.json` (outcome, times,
+frames per target; see [the night record](night-operation.md#the-night-record)), and the
+`after_sequence` hook gets the outcome in `HEVELIUS_NIGHT_OUTCOME`.
 `--dry-run` runs NINA but only prints what would be reported; `--sequence FILE` runs an
 existing file instead of generating one; `--always` starts NINA even with nothing to
 observe (Start and End areas only); `--keep-open` starts NINA without `-x`, so it stays
@@ -189,14 +194,19 @@ and is not processed (no header read, no task/project updates).
 
 ## Run
 
-Run the automation loop:
+Run the nights unattended:
 
 ```powershell
 python src\hevelius-runner.py run
 ```
 
-Once a minute it checks whether it is night (a fixed 18:00-06:00 window for now); once
-per night it fetches the plan and does what `nina run` does. If NINA can't be started (for
-example because it is open) it tries again a minute later; once NINA has started the
-sequence it is not started again that night, even if it quit early. Scheduling from the
-plan's own sunset time is still to come (OS-15).
+For each night it fetches the plan, waits until the plan's sunset (plus
+`run.start_after_sunset` minutes), and then does what `nina run` does. If NINA can't be
+started it tries again `run.retry_minutes` later, at most `run.start_attempts` times; once
+NINA has started the sequence it is not started again that night, even if it quit early.
+`run --once` handles one night and exits with its result, for Windows Task Scheduler.
+Login is retried when fetching the night plan; if sunrise arrives while NINA still
+hasn't started, `--once` exits 1 rather than waiting for the next night.
+
+The whole night, automatic and step by step, with what happens when something goes wrong:
+[A night with hevelius-runner](night-operation.md).

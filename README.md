@@ -11,6 +11,8 @@ It is a very early work in progress.
 - Fetches the night plan (tasks and projects) from the Hevelius backend
 - Generates a NINA 3.2 Advanced Sequencer file from it, using a per-site skeleton sequence
 - Starts NINA unattended on it and reports each target's frames to the backend as it finishes
+- Runs the night unattended: waits for the plan's sunset, starts NINA once, and records
+  how the night ended (including NINA quitting early)
 - Runs optional scripts before and after the NINA sequence
 - Scans image volumes (FITS and XISF) and reconciles tasks and project subframe counts
 - Configurable for different observatories
@@ -26,6 +28,9 @@ It is a very early work in progress.
 For Installation, see [doc/install.md](doc/install.md).
 
 For Usage, see [doc/usage.md](doc/usage.md).
+
+For how an observing night runs, unattended or step by step, see
+[doc/night-operation.md](doc/night-operation.md).
 
 For trouble shooting, see [doc/troubleshooting.md](doc/troubleshooting.md).
 

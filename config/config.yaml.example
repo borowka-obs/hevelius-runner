@@ -39,9 +39,20 @@ nina:
   # Seconds to wait for NINA to start the sequence before killing it.
   start_timeout: 90
 
+# The unattended night (`run`): when to start NINA, and how often to try.
+run:
+  # Minutes after the night plan's sunset to start NINA (negative: before sunset). The
+  # skeleton's Start area waits for darkness itself (Wait if Sun Altitude).
+  start_after_sunset: 0
+  # Tries to get NINA to start the sequence in one night, and minutes between them. Once NINA
+  # has started the sequence it is never started again that night, even if it quits early.
+  start_attempts: 3
+  retry_minutes: 5
+
 # Optional scripts run by `nina run` (.py, .ps1, .bat/.cmd or an executable). They get
 # HEVELIUS_HOOK, HEVELIUS_NIGHT_DATE and HEVELIUS_SEQUENCE in the environment; after_sequence
-# also HEVELIUS_NINA_LOG and HEVELIUS_NINA_FINISHED (1/0). A failing before_sequence stops
+# also HEVELIUS_NINA_LOG, HEVELIUS_NINA_FINISHED (1/0) and HEVELIUS_NIGHT_OUTCOME (finished,
+# ended_early, not_started, interrupted). A failing before_sequence stops
 # NINA from being started.
 scripts:
   # before_sequence: scripts\before_sequence.ps1
