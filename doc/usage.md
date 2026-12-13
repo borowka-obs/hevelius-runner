@@ -81,6 +81,66 @@ fallback still finds it. If the backend is unreachable, the cached plan for that
 used and the output says so. To have the plan ready before dusk even if the network drops
 later, schedule `night-plan` in Windows Task Scheduler for the afternoon.
 
+## NINA: tonight's sequence
+
+`nina` turns the night plan into a NINA 3.2 Advanced Sequencer file and runs NINA on it.
+Setup (once per observatory) is in [NINA setup](nina-integration.md#deployment-checklist);
+`doctor` checks it.
+
+```powershell
+python src\hevelius-runner.py nina sequence
+```
+
+writes the sequence for tonight's plan to `paths.output_dir` (e.g.
+`output\nina-2026-12-12-scope3.json`) and lists the targets, without starting NINA. Each
+plan item becomes one NINA target, a copy of the first target in the site's skeleton
+sequence (`nina.skeleton_sequence`):
+
+- a task becomes target `HEV-T<task_id>` with one frame in its filter, exposure and binning;
+- a project becomes target `HEV-P<project_id>` with one exposure block per pending
+  subframe (`goal_count - count` frames, or `nina.open_ended_frames` without a goal).
+
+The `HEV-…` target name is what NINA writes into the FITS `OBJECT` header and the file
+name, so the frames can be matched back without guessing. Plan items in filters the NINA
+profile's filter wheel doesn't have are left out (and listed). Options: `--date`,
+`--offline` (use the cached plan), `-o FILE`.
+
+```powershell
+python src\hevelius-runner.py nina run
+```
+
+does the same and then runs the night:
+
+1. refuses to start if any NINA is already running (close it first: a second NINA can't
+   use the same profile and would drop the sequence);
+2. runs the `scripts.before_sequence` hook, if configured; if it fails, NINA is not started;
+3. starts `NINA.exe -p <nina.profile_id> -s <sequence> -r -x` and follows NINA's log; if
+   the sequence hasn't started within `nina.start_timeout` seconds, NINA is killed;
+4. prints each target as it starts and finishes, and each frame saved, and reports to the
+   backend as targets finish: a task gets its image name and state DONE, a project
+   subframe its count raised by the frames taken;
+5. after NINA exits, runs the `scripts.after_sequence` hook.
+
+Exit code 0 when the sequence finished, 2 when NINA quit before the end, 1 on errors.
+`--dry-run` runs NINA but only prints what would be reported; `--sequence FILE` runs an
+existing file instead of generating one; `--always` starts NINA even with nothing to
+observe (Start and End areas only).
+
+If the runner stopped during the night, report the frames from NINA's log afterwards:
+
+```powershell
+python src\hevelius-runner.py nina report 20261212-201502-3.2.0.9001.1234-202612.log
+```
+
+(a path, or a file name in `%LOCALAPPDATA%\NINA\Logs`; `--dry-run` to only list).
+`volumes --tasks --projects` also recognises the `HEV-T…` / `HEV-P…` names, so a later
+rescan counts these frames for the right task and project.
+
+`nina profiles` lists the NINA profiles with their id, filters and file pattern.
+
+`min_interval` on tasks and projects is not enforced: the backend doesn't use it when
+planning, and nothing records when a target was last shot precisely enough to.
+
 ## Volumes
 
 Currently, the most useful command is volumes. It scan selected files and attempts to do
@@ -120,18 +180,14 @@ and is not processed (no header read, no task/project updates).
 
 ## Run
 
-**WARNING**: This command is outdated and likely no longer works.
-
-
 Run the automation loop:
 
-```bash
-python src/hevelius-runner.py run
+```powershell
+python src\hevelius-runner.py run
 ```
 
-The `run` command will:
-1. Load configuration
-2. Execute startup scripts
-3. Monitor for nighttime
-4. Retrieve and execute observation tasks
-5. Update task status upon completion
+Once a minute it checks whether it is night (a fixed 18:00-06:00 window for now); once
+per night it fetches the plan and does what `nina run` does. If NINA can't be started (for
+example because it is open) it tries again a minute later; once NINA has started the
+sequence it is not started again that night, even if it quit early. Scheduling from the
+plan's own sunset time is still to come (OS-15).

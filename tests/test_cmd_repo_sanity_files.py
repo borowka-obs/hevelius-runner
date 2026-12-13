@@ -596,3 +596,42 @@ def test_sync_project_stats_color_codes_at_or_above_goal(capsys):
     assert "updated" in out
     assert "count=12" in out
     assert "goal_count=10" in out
+
+
+def test_project_matched_by_hev_id_before_regexps():
+    projects = [
+        {"project_id": 7, "name": "Wrong", "regexps": ".*"},
+        {"project_id": 42, "name": "Horsehead", "regexps": "horse"},
+    ]
+    project, tests = cmd_volumes._match_project_for_file(
+        r"y:\astro\HEV-P42\Ha\2026-12-13_HEV-P42_Ha_300.00s_LIGHT_0001.fits", projects, object_name="HEV-P42"
+    )
+    assert project["project_id"] == 42
+    assert tests == [(42, "id", "HEV-P42", True)]
+    # an id from another telescope's project falls back to the usual matching
+    project, _ = cmd_volumes._match_project_for_file("HEV-P99_x.fits", projects, object_name="HEV-P99")
+    assert project["project_id"] == 7
+
+
+def test_task_matched_by_hev_id_and_object_not_overwritten(monkeypatch, capsys):
+    header = {"FILTER": "R", "EXPTIME": 60, "OBJECT": "HEV-T512", "OBJCTRA": "00 42 44", "OBJCTDEC": "41 16 08"}
+    monkeypatch.setattr(cmd_volumes, "read_header", lambda fname: header)
+
+    def no_lookup(client, key):
+        raise AssertionError("filename lookup must not be used for HEV-T frames")
+
+    monkeypatch.setattr(cmd_volumes, "get_task_by_filename", no_lookup)
+    sent = []
+
+    class _Client:
+        def task_update(self, payload):
+            sent.append(payload)
+            return {"status": True}
+
+    cmd_volumes.process_fits_file(
+        client=_Client(), fname=r"y:\astro\HEV-T512\R\a.fits", show_hdr=False, update_task=True
+    )
+    assert sent[0]["task_id"] == 512
+    assert "object" not in sent[0]
+    assert sent[0]["state"] == 6
+    assert "task_id=512" in capsys.readouterr().out

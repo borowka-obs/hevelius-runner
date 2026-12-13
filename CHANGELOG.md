@@ -2,6 +2,23 @@
 
 0.4.0 (unreleased)
 
+- New `nina` command (OS-13): `nina sequence` writes a NINA 3.2 Advanced Sequencer file for
+  the night plan from the site's skeleton sequence (`nina.skeleton_sequence`: Start/End kept,
+  first target cloned per plan item as `HEV-T<task>` / `HEV-P<project>`, one exposure block per
+  filter, counters reset); `nina run` also starts NINA with `-p <nina.profile_id> -s -r -x`
+  (refusing when NINA is already open, killing it if the sequence doesn't start), follows
+  NINA's log and reports frames to the backend as each target finishes; `nina report LOG`
+  does the reporting from a finished NINA log; `nina profiles` lists NINA profiles
+- `run` uses the new generator and launcher instead of `TaskManager.prepare_sequence_file`
+  and the `-s`-only NINA start, which never ran the sequence
+- Runner script hooks are now `scripts.before_sequence` and `scripts.after_sequence`
+  (synchronous, info in `HEVELIUS_*` environment variables); `startup_script`,
+  `night_start_script`, `night_end_script` and `post_task_script` are gone
+- `volumes`: frames named `HEV-P<id>` / `HEV-T<id>` (OBJECT or file name) match that project
+  or task directly (OS-14), and `--tasks` no longer overwrites a task's object with the id
+- `doctor` checks the NINA profile, its file pattern and the skeleton sequence, and warns
+  when NINA is already running
+- `templates/nina-hevelius/hakos-skeleton.json`: the Start area now connects all equipment
 - NINA 3.2 integration findings (OS-11 spike) in `doc/nina-integration.md`: how to start a
   sequence unattended (`-p <profile> -s <file> -r -x`; `-s` alone only loads it), the target
   name to `OBJECT` header path, condition semantics, and a NINA-written reference sequence in

@@ -368,6 +368,28 @@ class APIClient:
         response.raise_for_status()
         return response.json()
 
+    def get_project(self, project_id: int) -> Dict[str, Any]:
+        """
+        GET /api/projects/{project_id} — the project with its subframes.
+        """
+        url = _join_api(self.base_url, f"projects/{int(project_id)}")
+        response = self.session.get(url, timeout=self.timeout, headers=self._get_auth_headers())
+        response.raise_for_status()
+        data = response.json()
+        project = data.get("project") if isinstance(data, dict) else None
+        if not isinstance(project, dict):
+            raise ValueError(f"Unexpected project response for project {project_id}")
+        return project
+
+    def update_subframe(self, project_id: int, subframe_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        PATCH /api/projects/{project_id}/subframes/{subframe_id} (ProjectSubframeUpdate).
+        """
+        url = _join_api(self.base_url, f"projects/{int(project_id)}/subframes/{int(subframe_id)}")
+        response = self.session.patch(url, json=payload, timeout=self.timeout, headers=self._get_auth_headers())
+        response.raise_for_status()
+        return response.json()
+
     def task_update(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         """
         POST /api/task-update

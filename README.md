@@ -8,14 +8,11 @@ It is a very early work in progress.
 
 ## Features
 
-- Retrieves observation tasks from a REST API
-- Generates NINA-compatible sequence files from observation tasks
-- Executes observations using NINA automation
-- Monitors for new image files (FITS and XISF) and updates task status
-- Supports custom scripts for various observation stages:
-  - Startup
-  - Night start/end
-  - Post-task processing
+- Fetches the night plan (tasks and projects) from the Hevelius backend
+- Generates a NINA 3.2 Advanced Sequencer file from it, using a per-site skeleton sequence
+- Starts NINA unattended on it and reports each target's frames to the backend as it finishes
+- Runs optional scripts before and after the NINA sequence
+- Scans image volumes (FITS and XISF) and reconciles tasks and project subframe counts
 - Configurable for different observatories
 
 ## Requirements
@@ -36,15 +33,12 @@ For development details, see [doc/devel.md](doc/devel.md).
 
 
 
-## Generating a template advanced sequence file
+## The skeleton sequence
 
-Open NINA, click Sequencer, then Advanced Sequencer.
-
-Edit the sequence as needed. Make sure to add at least one target.
-The target MUST have its name set to "TARGET1". Click Save.
-
-The file should be save in the templates folder. If the file name is not provided as an argument,
-the application will use "hevelius.json" by default.
+Each site keeps one NINA sequence as a skeleton: its Start and End areas are used as they
+are, and its first target is copied once per plan item. See
+[doc/nina-integration.md](doc/nina-integration.md#deployment-checklist) for how to make one;
+`templates/nina-hevelius/hakos-skeleton.json` is an example.
 
 ## Contributing
 
