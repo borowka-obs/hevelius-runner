@@ -139,9 +139,8 @@ class NightLoop:
                     # night and overlaps tomorrow's task.
                     self._finish(night, NOT_STARTED, "the night ended before NINA started the sequence", window)
                 elif ran:
+                    # Handled by an earlier process; `--once` goes on to the next night.
                     self.done.add(night)
-                    if self.once and ran[-1] in EXIT_CODES:
-                        self.result = EXIT_CODES[ran[-1]]
                 else:
                     self._finish(night, MISSED, "the night is over (runner not running before sunrise)", window,
                                  count=False)

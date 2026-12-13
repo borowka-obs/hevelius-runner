@@ -259,12 +259,25 @@ def test_once_exits_when_sunrise_arrives_during_nina_start_retries(tmp_path, mon
     assert clock.now < utc("2026-12-13T15:00:00")
 
 
-def test_once_exits_after_sunrise_when_earlier_attempts_are_on_disk(tmp_path, monkeypatch):
+def test_once_started_after_an_earlier_process_gave_up_does_the_next_night(tmp_path, monkeypatch):
+    # A fresh `run --once` in the morning is for the coming night, not last night's result.
     ns.record_run(str(tmp_path / "out"), "2026-12-12", 3, {"outcome": ns.NOT_STARTED})
     clock = _Clock(utc("2026-12-13T08:00:00"))
     loop, runs, _ = _loop(tmp_path, monkeypatch, clock)
-    assert loop.run() == 1
-    assert runs == []
+    assert loop.run() == 0
+    assert [r[0] for r in runs] == ["2026-12-13"]
+    assert len(_record(tmp_path, "2026-12-12")) == 1  # no extra "missed" entry
+
+
+def test_failed_relogin_keeps_the_earlier_token(monkeypatch):
+    from api_client import APIClient
+
+    client = APIClient({"base_url": "https://h.example/api/", "timeout": 5, "username": "u", "password": "p"})
+    client._token = "old-jwt"
+    monkeypatch.setattr(client, "get_version", lambda: (_ for _ in ()).throw(requests.ConnectionError("down")))
+    with pytest.raises(requests.ConnectionError):
+        client.connect()
+    assert client._token == "old-jwt" and not client.connected
 
 
 def test_keyboard_interrupt_stops_the_loop(tmp_path, monkeypatch):

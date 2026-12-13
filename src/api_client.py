@@ -282,8 +282,9 @@ class APIClient:
                 raise RuntimeError(login_response.msg or "Authentication failed")
             self.connected = True
         except Exception:
+            # Keep a token from an earlier login: a backend blip during a re-login at
+            # dusk must not leave the night's frame reports unauthenticated.
             self.connected = False
-            self._token = None
             raise
 
 
