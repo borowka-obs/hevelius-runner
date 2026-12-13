@@ -20,6 +20,7 @@ Reference files:
 |------|------------|
 | [`templates/nina-hevelius/target-reference.json`](../templates/nina-hevelius/target-reference.json) | One-target sequence written **by NINA 3.2 itself** (`SaveSequence` instruction) after loading a generated file. Target `HEV-T512`, *Take Many Exposures* ×3, *Loop while Above Horizon* + *Loop For Iterations* ×1. It loads and runs unattended (verified). |
 | [`templates/nina-hevelius/target-reference.after-run.json`](../templates/nina-hevelius/target-reference.after-run.json) | The same sequence saved by NINA **after** the run: shows which fields hold progress state. |
+| [`templates/nina-hevelius/hakos-skeleton.json`](../templates/nina-hevelius/hakos-skeleton.json) | Example site skeleton, made from the Hakos `delfin` sequence: Start/End areas as used there, one target in the Targets area as the per-target template, NightSummary plugin steps removed, run counters reset. Loads in NINA 3.2 (verified). |
 | [`tools/nina_os11_spike.py`](../tools/nina_os11_spike.py) | Spike helper: builds the JSON (ids, `$ref` parents, collections) and a simulator-only test profile. Prototype for the OS-13 generator, not a runner command. |
 
 The two reference files differ from the generator's input only in the root `Name` (NINA renames the
@@ -213,6 +214,31 @@ Not covered by this spike: real mount/dome/focuser/filter wheel behaviour (slew,
 meridian flip), and `TimeCondition`/`WaitForTime` were read in the source but not run. Worth a run on the
 observatory PC with the real profile, ideally in daytime with the camera capped, once OS-13 produces a
 file.
+
+## Decisions after the spike (2026-12-13)
+
+- **Launch model:** the runner starts NINA itself (`-p -s -r -x`). If any `NINA.exe` is already
+  running, it does not start and reports why. The Advanced API plugin is not used for now: it adds a
+  plugin to install and keep in step with NINA, an HTTP server, and its own API to follow, for no gain
+  in what the runner can do today. It stays an option for live progress later.
+- **File pattern** is a deployment step (documented, and checkable by `doctor`), not something the
+  runner sets. Hakos uses
+  `$$TARGETNAME$$\$$FILTER$$\$$DATETIME$$_$$TARGETNAME$$_$$FILTER$$_$$EXPOSURETIME$$s_$$IMAGETYPE$$_$$FRAMENR$$`,
+  which has both the target name and a timestamp.
+- **Filters** are matched by exact name; Hakos has `L, R, G, B, Ha, OIII, SII`, the same as in Hevelius.
+- **NightSummary** (and other plugin steps) are not generated.
+- **Skeleton:** one NINA sequence file per site, edited in NINA by the observatory owner, not separate
+  start-up and shutdown files. The generator keeps its Start and End areas, takes the first target in
+  its Targets area as the per-target template (its conditions, triggers such as meridian flip, centering
+  after drift and autofocus on HFR, and steps such as Center and Autofocus), and replaces the Targets
+  area with one copy per plan item: name, `TargetName`, coordinates, filters and exposures filled in,
+  counters reset. `hakos-skeleton.json` is the example.
+- **Runner scripts** (`scripts:` in the config, never finished): per-task reporting belongs in the
+  runner itself (watching the NINA log and new files), not in a user script.
+
+Observed with no gear connected: each step that needs a device fails and NINA goes on with the next one
+(`ErrorBehavior: 0`), and a target whose *Loop while safe* finds no Safety Monitor is skipped as
+unsafe. NINA never aborts the whole sequence on its own.
 
 ## Reproducing
 
