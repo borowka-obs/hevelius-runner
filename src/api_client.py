@@ -274,10 +274,17 @@ class APIClient:
 
     def connect(self):
         """Reachability check + login; stores JWT for subsequent calls."""
-        ver = self.get_version()
-        self.logger.info(f"Backend ({self.base_url}) reachable, returned version is {ver}")
-        self.login()
-        self.connected = True
+        try:
+            ver = self.get_version()
+            self.logger.info(f"Backend ({self.base_url}) reachable, returned version is {ver}")
+            login_response = self.login()
+            if not login_response.status or not login_response.token:
+                raise RuntimeError(login_response.msg or "Authentication failed")
+            self.connected = True
+        except Exception:
+            self.connected = False
+            self._token = None
+            raise
 
 
     def find_tasks_by_filename(self, filename: str) -> Tuple[bool, List[Dict[str, Any]]]:

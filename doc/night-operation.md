@@ -72,7 +72,8 @@ user (the default here): NINA is a desktop application and needs the user's sess
 | Situation | What `run` does | Recorded as |
 |---|---|---|
 | Plan has nothing observable, or no item fits the NINA profile's filters | NINA is not started | `nothing_to_observe` |
-| Backend unreachable | uses the cached plan; with no cached plan, retries every 5 min | — |
+| Backend unreachable or login fails at start | retries login on each plan fetch (every 5 min with no cache); uses the cached plan when one exists | — |
+| Sunrise while NINA still hasn't started (retries in progress) | gives up for the night; `run --once` exits 1 | `not_started` |
 | NINA won't start (already open, wrong profile, sequence not started within `nina.start_timeout`), `before_sequence` fails, or the sequence can't be written | tries again `run.retry_minutes` later, at most `run.start_attempts` times, then gives up for the night | `not_started` |
 | NINA quits before the end of the sequence (crash, hardware fault, killed) | reports the frames taken, runs `after_sequence`, and **does not start NINA again that night** (no crash loop); warns how long before sunrise it happened | `ended_early` |
 | NINA ran the whole sequence | | `finished` |

@@ -7,7 +7,10 @@
   night as `nina run` does. NINA that doesn't start the sequence is retried
   `run.start_attempts` times, `run.retry_minutes` apart; NINA that quits early is not
   restarted that night. `run --once` handles one night and exits with its result (for Task
-  Scheduler)
+  Scheduler). Login is retried on each night-plan fetch (a failed start-up `connect` no
+  longer leaves every later `GET /night-plan` unauthenticated). If sunrise arrives while
+  `--once` is still retrying a NINA start, the process exits 1 instead of idling until the
+  next night.
 - Night record `paths.output_dir/night-<date>-scope<id>.json`: every `nina run` / `run` attempt
   with its outcome (`finished`, `ended_early`, `not_started`, `nothing_to_observe`, `missed`,
   `interrupted`), times, NINA log and frames per target; `after_sequence` gets

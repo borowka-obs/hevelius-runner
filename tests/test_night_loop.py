@@ -217,6 +217,56 @@ def test_fetch_failure_without_cache_retries(tmp_path, monkeypatch):
     assert len(runs) == 1
 
 
+class _LoginClient(_Client):
+    """Fails ``connect`` a given number of times; ``get_night_plan`` 401s until logged in."""
+
+    def __init__(self, fail_logins=1):
+        super().__init__()
+        self.fail_logins = fail_logins
+        self.logins = 0
+        self.connected = False
+
+    def connect(self):
+        self.logins += 1
+        if self.logins <= self.fail_logins:
+            raise RuntimeError("backend down")
+        self.connected = True
+
+    def get_night_plan(self, date=None, strategy=None, explain=False):
+        if not self.connected:
+            raise requests.HTTPError("401 Unauthorized")
+        return super().get_night_plan(date)
+
+
+def test_login_is_retried_on_each_plan_fetch(tmp_path, monkeypatch):
+    clock = _Clock(utc("2026-12-12T16:00:00"))
+    client = _LoginClient(fail_logins=1)
+    loop, runs, _ = _loop(tmp_path, monkeypatch, clock, client=client)
+    assert loop.step() == nl.FETCH_RETRY_S
+    assert client.logins == 1 and not client.connected
+    assert loop.run() == 0
+    assert len(runs) == 1
+    assert client.logins >= 2 and client.connected
+
+
+def test_once_exits_when_sunrise_arrives_during_nina_start_retries(tmp_path, monkeypatch):
+    clock = _Clock(utc("2026-12-13T05:50:00"))
+    settings = ns.RunSettings({"start_attempts": 3, "retry_minutes": 20})
+    loop, runs, _ = _loop(tmp_path, monkeypatch, clock, run_result=(False, 1), settings=settings)
+    assert loop.run() == 1
+    assert len(runs) == 1
+    assert _record(tmp_path)[-1]["outcome"] == ns.NOT_STARTED
+    assert clock.now < utc("2026-12-13T15:00:00")
+
+
+def test_once_exits_after_sunrise_when_earlier_attempts_are_on_disk(tmp_path, monkeypatch):
+    ns.record_run(str(tmp_path / "out"), "2026-12-12", 3, {"outcome": ns.NOT_STARTED})
+    clock = _Clock(utc("2026-12-13T08:00:00"))
+    loop, runs, _ = _loop(tmp_path, monkeypatch, clock)
+    assert loop.run() == 1
+    assert runs == []
+
+
 def test_keyboard_interrupt_stops_the_loop(tmp_path, monkeypatch):
     clock = _Clock(utc("2026-12-12T16:00:00"))
 

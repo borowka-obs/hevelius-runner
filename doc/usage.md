@@ -205,6 +205,8 @@ For each night it fetches the plan, waits until the plan's sunset (plus
 started it tries again `run.retry_minutes` later, at most `run.start_attempts` times; once
 NINA has started the sequence it is not started again that night, even if it quit early.
 `run --once` handles one night and exits with its result, for Windows Task Scheduler.
+Login is retried when fetching the night plan; if sunrise arrives while NINA still
+hasn't started, `--once` exits 1 rather than waiting for the next night.
 
 The whole night, automatic and step by step, with what happens when something goes wrong:
 [A night with hevelius-runner](night-operation.md).

@@ -125,7 +125,8 @@ class ObservatoryAutomation:
             self.logger.info(f"Starting hevelius-runner {get_version()}")
             try:
                 self.api_client.connect()
-            except Exception as e:  # the plan cache may still do; the loop retries the API
+            except Exception as e:
+                # NightLoop._fetch retries login; a cached plan can still cover dusk.
                 self.logger.error(f"Cannot log in to the backend: {e}")
             return self.loop.run()
         finally:

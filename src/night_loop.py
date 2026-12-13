@@ -4,8 +4,8 @@ person can run one by one (``night-plan``, ``nina sequence``, ``nina run``).
 
 Per night (labelled by the NINA "local time - 12h" rule):
 
-1. fetch the night plan (cached; the cache covers a network blip) and take
-   sunset / sunrise from it;
+1. fetch the night plan (login retried on each fetch; the cache covers a
+   network blip) and take sunset / sunrise from it;
 2. wait until sunset + ``run.start_after_sunset`` minutes;
 3. fetch the plan again (tasks added during the afternoon get in), write the
    NINA sequence and run it with the hooks and per-target reporting
@@ -133,8 +133,15 @@ class NightLoop:
             logger.warning(f"Night plan for {night} has no sunset/sunrise; starting NINA now")
         else:
             if now >= window.sunrise:
-                if load_history(self.output_dir, night, self.scope_id):
-                    self.done.add(night)  # already handled (e.g. the runner was restarted)
+                if self.attempts.get(night):
+                    # Start retries ran into sunrise: NINA never got going. `run --once`
+                    # must exit here or a 13:00 Task Scheduler instance idles into the next
+                    # night and overlaps tomorrow's task.
+                    self._finish(night, NOT_STARTED, "the night ended before NINA started the sequence", window)
+                elif ran:
+                    self.done.add(night)
+                    if self.once and ran[-1] in EXIT_CODES:
+                        self.result = EXIT_CODES[ran[-1]]
                 else:
                     self._finish(night, MISSED, "the night is over (runner not running before sunrise)", window,
                                  count=False)
@@ -148,7 +155,18 @@ class NightLoop:
 
     # ------------------------------------------------------------------ steps
 
+    def _ensure_login(self) -> None:
+        """Obtain a JWT. Dummy test clients have no ``connect`` and are left as they are."""
+        connect = getattr(self.client, "connect", None)
+        if not callable(connect):
+            return
+        connect()
+
     def _fetch(self, night: str) -> Optional[Dict[str, Any]]:
+        try:
+            self._ensure_login()
+        except Exception as e:
+            logger.error(f"Cannot log in to the backend: {e}")
         try:
             plan, source = fetch_night_plan(self.client, self.scope_id, cache_dir=self.cache_dir, night_date=night)
         except (requests.RequestException, LookupError, ValueError) as e:
