@@ -119,12 +119,17 @@ def target_name(kind: str, item_id: int, name: Optional[str] = None) -> str:
 
 
 def parse_target_name(text: Optional[str]) -> Optional[Tuple[str, int]]:
-    """``"HEV-T512"`` -> ``("task", 512)``; ``"…\\HEV-P42\\…"`` -> ``("project", 42)``; else None."""
+    """``"HEV-T512"`` -> ``("task", 512)``; ``"…\\HEV-P42\\…"`` -> ``("project", 42)``; else None.
+
+    When several ``HEV-…`` tokens appear (e.g. an object name that already contains one),
+    the last match wins — the generator always appends the id.
+    """
     if not text:
         return None
-    m = TARGET_ID_RE.search(str(text))
-    if not m:
+    matches = list(TARGET_ID_RE.finditer(str(text)))
+    if not matches:
         return None
+    m = matches[-1]
     return ("task" if m.group(1).upper() == "T" else "project"), int(m.group(2))
 
 

@@ -323,6 +323,18 @@ def test_run_loop_retries_when_nina_does_not_start(runner_mod, monkeypatch, tmp_
     assert len(app.api_client.calls) == 2
 
 
+def test_run_loop_propagates_keyboard_interrupt(runner_mod, monkeypatch, tmp_path):
+    def boom(*a, **k):
+        raise KeyboardInterrupt
+
+    app, _, _ = _run_app(runner_mod, monkeypatch, tmp_path, _FakeClient(plan=_plan()))
+    monkeypatch.setattr(runner_mod, "run_sequence", boom)
+    with pytest.raises(KeyboardInterrupt):
+        app.process_night_plan("2026-12-12")
+    # Must not mark the night done as a failed start (would relaunch ~60s later).
+    assert app.planned_night is None
+
+
 def test_run_loop_retries_when_generate_raises(runner_mod, monkeypatch, tmp_path):
     def boom(*a, **k):
         raise RuntimeError("seq write failed")

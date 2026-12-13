@@ -58,6 +58,9 @@ def test_target_names_round_trip():
     assert ns.parse_target_name("M31") is None
     assert ns.parse_target_name("omega centauri HEV-P2") == ("project", 2)
     assert ns.parse_target_name(r"y:\astro\omega centauri HEV-P2\R\x.fits") == ("project", 2)
+    # Object name already contains a HEV id: the appended (last) id wins
+    assert ns.parse_target_name("Survey HEV-P1 field HEV-P42") == ("project", 42)
+    assert ns.parse_target_name(r"y:\astro\Survey HEV-P1 field HEV-P42\Ha\x.fits") == ("project", 42)
 
 
 def test_target_name_with_object_name():

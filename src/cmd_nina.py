@@ -27,7 +27,7 @@ from nina_sequence import (
     targets_from_plan,
     write_sequence,
 )
-from night_plan import fetch_night_plan
+from night_plan import current_night_date, fetch_night_plan
 from night_run import ProgressReporter, replay_log, run_hook
 
 logger = logging.getLogger(__name__)
@@ -189,6 +189,7 @@ def run_sequence(
     reporter = ProgressReporter(client=client, dry_run=dry_run)
     code = 0
     result = None
+    interrupted = False
     try:
         result = launcher.run(Path(sequence), on_event=reporter.on_event)
     except NinaError as e:
@@ -198,6 +199,7 @@ def run_sequence(
         _warn("Interrupted; stopping NINA")
         launcher.kill()
         code = 130
+        interrupted = True
     failures = reporter.finish()
     if result is not None:
         state = "finished" if result.finished else "exited before the sequence finished"
@@ -213,6 +215,10 @@ def run_sequence(
     env["HEVELIUS_NINA_LOG"] = str(result.log_path) if result and result.log_path else ""
     env["HEVELIUS_NINA_FINISHED"] = "1" if result and result.finished else "0"
     run_hook("after_sequence", scripts, env)
+    if interrupted:
+        # Propagate so `run`'s main loop shuts down instead of treating this as a
+        # failed start and relaunching NINA ~60s later (and re-reporting frames).
+        raise KeyboardInterrupt
     return result is not None, code
 
 
@@ -245,7 +251,7 @@ def _cmd_run(cm: ConfigManager, settings: NinaSettings, args: argparse.Namespace
     client = None
     if getattr(args, "sequence", None):
         sequence = Path(args.sequence)
-        night = getattr(args, "date", None) or datetime.now().date().isoformat()
+        night = getattr(args, "date", None) or current_night_date()
         if not dry_run:
             _code, client = _require_api(cm)
     else:
@@ -261,10 +267,13 @@ def _cmd_run(cm: ConfigManager, settings: NinaSettings, args: argparse.Namespace
         sequence, night = path, str(plan.get("night_date") or "")
     if client is None and not dry_run:
         _warn("Backend not reachable: frames will only be listed, not reported. Reconcile later with `volumes`.")
-    _started, code = run_sequence(
-        cm, settings, sequence, night, client=client, dry_run=dry_run,
-        keep_open=bool(getattr(args, "keep_open", False)),
-    )
+    try:
+        _started, code = run_sequence(
+            cm, settings, sequence, night, client=client, dry_run=dry_run,
+            keep_open=bool(getattr(args, "keep_open", False)),
+        )
+    except KeyboardInterrupt:
+        return 130
     return code
 
 
