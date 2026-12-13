@@ -2,6 +2,10 @@
 
 0.4.0 (unreleased)
 
+- NINA 3.2 integration findings (OS-11 spike) in `doc/nina-integration.md`: how to start a
+  sequence unattended (`-p <profile> -s <file> -r -x`; `-s` alone only loads it), the target
+  name to `OBJECT` header path, condition semantics, and a NINA-written reference sequence in
+  `templates/nina-hevelius/` plus the spike helper `tools/nina_os11_spike.py`
 - New `night-plan` command (OS-12): fetches the plan for `api.scope_id` from
   `GET /api/night-plan`, caches it under `paths.night_plan_cache_dir` (default
   `cache/night-plan`, 14 days kept) and prints it; `--date`, `--strategy`, `--explain`,

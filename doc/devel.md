@@ -54,3 +54,8 @@ A practical approach when samples are available:
    fields NINA embeds in the basename but not EXIF.
 4. Keep CR2 out of the default set until the mapping is validated against real
    observatory CR2 files.
+
+## NINA integration
+
+How the runner can drive NINA 3.2 (command line, sequence JSON format, target id to `OBJECT`
+header, condition semantics) is in [nina-integration.md](nina-integration.md) (OS-11 spike).
