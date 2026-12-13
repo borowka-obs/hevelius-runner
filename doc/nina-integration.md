@@ -233,8 +233,12 @@ file.
   after drift and autofocus on HFR, and steps such as Center and Autofocus), and replaces the Targets
   area with one copy per plan item: name, `TargetName`, coordinates, filters and exposures filled in,
   counters reset. `hakos-skeleton.json` is the example.
-- **Runner scripts** (`scripts:` in the config, never finished): per-task reporting belongs in the
-  runner itself (watching the NINA log and new files), not in a user script.
+- **Runner scripts** (`scripts:` in the config, never finished; agreed for OS-13): keep two hooks,
+  `before_sequence` (just before NINA is started) and `after_sequence` (after NINA exits), for things
+  NINA can't do (power switches, file sync). Drop `startup_script` and `post_task`. Per-task reporting
+  belongs in the runner itself (watching the NINA log and new `HEV-…` files and reporting to the
+  backend as each target finishes), not in a user script. Steps in the middle of the night use NINA's
+  *External Script* instruction in the skeleton.
 
 Observed with no gear connected: each step that needs a device fails and NINA goes on with the next one
 (`ErrorBehavior: 0`), and a target whose *Loop while safe* finds no Safety Monitor is skipped as
