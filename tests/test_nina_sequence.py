@@ -67,6 +67,8 @@ def test_target_name_with_object_name():
     assert ns.target_name("project", 2, "omega centauri") == "omega centauri HEV-P2"
     assert ns.target_name("task", 5, "  M 31  ") == "M 31 HEV-T5"
     assert ns.target_name("task", 5, "") == "HEV-T5"
+    # an id-like token in the name is dropped, so the appended id is the only one
+    assert ns.target_name("project", 42, "Survey HEV-P1 field") == "Survey field HEV-P42"
     # ASCII only, no path or file pattern characters
     assert ns.target_name("project", 3, "Ω Cen: core/halo $$x") == "Cen- core-halo -x HEV-P3"
     assert ns.target_name("project", 4, "Mgławica Kraba") == "Mglawica Kraba HEV-P4"
