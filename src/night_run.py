@@ -225,6 +225,18 @@ class ProgressReporter:
         self.flush(include_current=True)
         return self.failures
 
+    def summary(self) -> List[Dict[str, Any]]:
+        """Per Hevelius target seen tonight: its id, how NINA ended it, and the light frames saved."""
+        keys = list(dict.fromkeys(list(self.status) + list(self.frames)))
+        return [
+            {
+                "target": f"HEV-{kind[0].upper()}{item_id}",
+                "status": self.status.get((kind, item_id), "unfinished"),
+                "frames": len(self.frames.get((kind, item_id), [])),
+            }
+            for kind, item_id in keys
+        ]
+
     def report(self, key: Tuple[str, int]) -> None:
         frames = self.frames.get(key) or []
         done = self.sent.get(key, 0)

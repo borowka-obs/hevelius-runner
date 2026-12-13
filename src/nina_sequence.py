@@ -462,6 +462,12 @@ CONNECT_TYPES = (
     "NINA.Sequencer.SequenceItem.Connect.ConnectEquipment",
     "NINA.Sequencer.SequenceItem.Connect.ConnectAllEquipment",
 )
+T_SUN_ALTITUDE_CONDITION = "NINA.Sequencer.Conditions.SunAltitudeCondition"
+# Start-area steps that hold the sequence until it is dark enough
+WAIT_FOR_DARK_TYPES = (
+    "NINA.Sequencer.SequenceItem.Utility.WaitForSunAltitude",
+    "NINA.Sequencer.SequenceItem.Utility.WaitForTime",
+)
 
 
 def skeleton_warnings(root: Dict[str, Any]) -> List[str]:
@@ -472,6 +478,19 @@ def skeleton_warnings(root: Dict[str, Any]) -> List[str]:
         warnings.append(
             "the Start area connects no equipment (add Connect All Equipment): NINA started by the "
             "runner does not connect the camera, mount, … by itself"
+        )
+    try:
+        template = template_target(root)
+    except SkeletonError:
+        template = None
+    sun_gated = template is not None and any(
+        type_name(c) == T_SUN_ALTITUDE_CONDITION for c in ((template.get("Conditions") or {}).get("$values") or [])
+    )
+    if sun_gated and start is not None and not any(type_name(d) in WAIT_FOR_DARK_TYPES for d in _walk(start)):
+        warnings.append(
+            "targets are skipped while the Sun is too high (Sun altitude condition), but the Start area "
+            "doesn't wait for darkness (add Wait if Sun Altitude): `run` starts NINA around sunset, so "
+            "every target would be skipped"
         )
     return warnings
 

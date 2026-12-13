@@ -2,6 +2,21 @@
 
 0.4.0 (unreleased)
 
+- `run` (OS-15) waits for the night plan's sunset (`run.start_after_sunset` minutes after it)
+  instead of a fixed 18:00-06:00 window, fetches the plan again at start time, and runs the
+  night as `nina run` does. NINA that doesn't start the sequence is retried
+  `run.start_attempts` times, `run.retry_minutes` apart; NINA that quits early is not
+  restarted that night. `run --once` handles one night and exits with its result (for Task
+  Scheduler)
+- Night record `paths.output_dir/night-<date>-scope<id>.json`: every `nina run` / `run` attempt
+  with its outcome (`finished`, `ended_early`, `not_started`, `nothing_to_observe`, `missed`,
+  `interrupted`), times, NINA log and frames per target; `after_sequence` gets
+  `HEVELIUS_NIGHT_OUTCOME`; a restarted `run` doesn't start NINA again on a night it already ran
+- `night-plan` shows when `run` would start NINA
+- `hakos-skeleton.json`: the Start area waits for darkness (*Wait if Sun Altitude* -18°);
+  `doctor` and `nina sequence` warn when a skeleton's targets have a Sun altitude condition
+  but its Start area doesn't wait for darkness
+- New doc `doc/night-operation.md`: the whole night, unattended and step by step
 - `nina run`: Ctrl+C stops NINA and exits the `run` loop instead of treating the interrupt
   as a failed start and relaunching ~60s later; `nina run --sequence` without `--date`
   uses the NINA "local time - 12h" night date; `parse_target_name` takes the last

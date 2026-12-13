@@ -18,6 +18,7 @@ from cmd_projects import (
 from config_manager import ConfigManager
 from console_color import DIM, GREEN, RED, YELLOW, color_segment
 from night_plan import DEFAULT_CACHE_DIR, SOURCE_CACHE, cache_path, fetch_night_plan
+from night_schedule import RunSettings, night_window
 
 
 def night_plan_cache_dir(cm: ConfigManager) -> str:
@@ -167,6 +168,14 @@ def cmd_night_plan(cm: ConfigManager, args: argparse.Namespace) -> int:
     if source != SOURCE_CACHE and plan.get("night_date"):
         hint = str(cache_path(cache_dir, scope_id, str(plan["night_date"])))
     print_night_plan(plan, source, hint)
+    run_settings = RunSettings.from_config(cm)
+    window = night_window(plan, run_settings.start_after_sunset)
+    if window is not None:
+        offset = run_settings.start_after_sunset
+        when = "at sunset" if not offset else f"sunset {offset:+g} min, run.start_after_sunset"
+        print(
+            color_segment(DIM, f"`run` starts NINA at {_local_time(window.start.isoformat())} ({when})", sys.stdout)
+        )
     return 0
 
 

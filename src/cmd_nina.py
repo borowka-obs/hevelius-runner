@@ -1,11 +1,11 @@
-"""``nina`` command: generate tonight's NINA sequence, run NINA on it, report progress (OS-13)."""
+"""``nina`` command: generate tonight's NINA sequence, run NINA on it, report progress (OS-13, OS-15)."""
 
 from __future__ import annotations
 
 import argparse
 import logging
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -29,6 +29,16 @@ from nina_sequence import (
 )
 from night_plan import current_night_date, fetch_night_plan
 from night_run import ProgressReporter, replay_log, run_hook
+from night_schedule import (
+    ENDED_EARLY,
+    FINISHED,
+    INTERRUPTED,
+    NOT_STARTED,
+    NightWindow,
+    RunSettings,
+    night_window,
+    record_run,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -167,39 +177,61 @@ def run_sequence(
     client: Any = None,
     dry_run: bool = False,
     keep_open: bool = False,
+    window: Optional[NightWindow] = None,
+    attempt: Optional[int] = None,
 ) -> Tuple[bool, int]:
     """
     Hooks + NINA + reporting for one generated sequence. Returns ``(started, code)``:
     whether NINA started the sequence, and an exit code (0 ok, 1 error, 2 NINA quit early).
+    Each run is added to the night's record (:func:`night_schedule.record_run`).
     """
     scripts = cm.get_scripts_config()
-    env = {"HEVELIUS_NIGHT_DATE": night_date, "HEVELIUS_SEQUENCE": str(Path(sequence).resolve())}
+    seq_path = Path(sequence).resolve()
+    env = {"HEVELIUS_NIGHT_DATE": night_date, "HEVELIUS_SEQUENCE": str(seq_path)}
+    entry: Dict[str, Any] = {"sequence": str(seq_path), "dry_run": dry_run}
+    if attempt is not None:
+        entry["attempt"] = attempt
+    if window is not None:
+        entry.update(sunset=window.sunset.isoformat(), sunrise=window.sunrise.isoformat())
+
+    def record(outcome: str, **fields: Any) -> None:
+        entry.update(outcome=outcome, **fields)
+        path = record_run(settings.output_dir, night_date, _scope_id_from_config(cm) or "x", entry)
+        if path is not None:
+            print(color_segment(DIM, f"Night record: {path} ({outcome})", sys.stdout))
+
     launcher = NinaLauncher(
         settings.executable, settings.profile_id, start_timeout=settings.start_timeout, keep_open=keep_open
     )
     try:
-        launcher.preflight(Path(sequence).resolve())
+        launcher.preflight(seq_path)
     except NinaError as e:
         _err(str(e))
+        record(NOT_STARTED, error=str(e))
         return False, 1
     rc = run_hook("before_sequence", scripts, env)
     if rc:
         _err("before_sequence hook failed; NINA not started")
+        record(NOT_STARTED, error=f"before_sequence hook failed (exit code {rc})")
         return False, 1
     reporter = ProgressReporter(client=client, dry_run=dry_run)
     code = 0
     result = None
     interrupted = False
+    error = ""
+    started_at = datetime.now(timezone.utc)
     try:
-        result = launcher.run(Path(sequence), on_event=reporter.on_event)
+        result = launcher.run(seq_path, on_event=reporter.on_event)
     except NinaError as e:
         _err(str(e))
+        error = str(e)
         code = 1
     except KeyboardInterrupt:
         _warn("Interrupted; stopping NINA")
         launcher.kill()
         code = 130
         interrupted = True
+    ended_at = datetime.now(timezone.utc)
     failures = reporter.finish()
     if result is not None:
         state = "finished" if result.finished else "exited before the sequence finished"
@@ -212,8 +244,30 @@ def run_sequence(
     if failures:
         _err(f"{failures} report(s) to the backend failed; run `volumes --tasks --projects` to reconcile")
         code = code or 1
+    if interrupted:
+        outcome = INTERRUPTED
+    elif result is None:
+        outcome = NOT_STARTED
+    elif result.finished:
+        outcome = FINISHED
+    else:
+        outcome = ENDED_EARLY
+    if outcome == ENDED_EARLY and window is not None and ended_at < window.sunrise:
+        left = (window.sunrise - ended_at).total_seconds() / 3600
+        _warn(f"NINA quit {left:.1f} h before sunrise; it is not restarted tonight (partial night recorded).")
+    record(
+        outcome,
+        started_at=started_at.isoformat(timespec="seconds"),
+        ended_at=ended_at.isoformat(timespec="seconds"),
+        nina_log=str(result.log_path) if result and result.log_path else None,
+        targets=reporter.summary(),
+        report_failures=failures,
+        exit_code=code,
+        **({"error": error} if error else {}),
+    )
     env["HEVELIUS_NINA_LOG"] = str(result.log_path) if result and result.log_path else ""
     env["HEVELIUS_NINA_FINISHED"] = "1" if result and result.finished else "0"
+    env["HEVELIUS_NIGHT_OUTCOME"] = outcome
     run_hook("after_sequence", scripts, env)
     if interrupted:
         # Propagate so `run`'s main loop shuts down instead of treating this as a
@@ -249,6 +303,7 @@ def cmd_nina(cm: ConfigManager, args: argparse.Namespace) -> int:
 def _cmd_run(cm: ConfigManager, settings: NinaSettings, args: argparse.Namespace) -> int:
     dry_run = bool(getattr(args, "dry_run", False))
     client = None
+    window = None
     if getattr(args, "sequence", None):
         sequence = Path(args.sequence)
         night = getattr(args, "date", None) or current_night_date()
@@ -265,12 +320,13 @@ def _cmd_run(cm: ConfigManager, settings: NinaSettings, args: argparse.Namespace
             print(color_segment(YELLOW, "Nothing to observe; NINA not started (use --always to run the Start/End areas anyway).", sys.stdout))
             return 0
         sequence, night = path, str(plan.get("night_date") or "")
+        window = night_window(plan, RunSettings.from_config(cm).start_after_sunset)
     if client is None and not dry_run:
         _warn("Backend not reachable: frames will only be listed, not reported. Reconcile later with `volumes`.")
     try:
         _started, code = run_sequence(
             cm, settings, sequence, night, client=client, dry_run=dry_run,
-            keep_open=bool(getattr(args, "keep_open", False)),
+            keep_open=bool(getattr(args, "keep_open", False)), window=window,
         )
     except KeyboardInterrupt:
         return 130
