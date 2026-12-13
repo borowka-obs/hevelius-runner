@@ -22,10 +22,10 @@ LOG = [
     "Items[FINISHED]: 1, Conditions: Condition: LoopCondition, Iterations: 1/1, , Target: HEV-T512 RA: 00:42:44; Dec: 41° 16' 08\"",
     f"2026-12-13T12:48:07.5493|INFO|SequenceItem.cs|Run|208|Starting {DSO}, Items[CREATED]: 5, , Target: HEV-T513 RA: 06:00:00; Dec: -80° 00' 00\"",
     f"2026-12-13T12:48:07.5501|INFO|SequenceItem.cs|Run|254|Finishing {DSO}, Items[SKIPPED]: 5, , Target: HEV-T513 RA: 06:00:00; Dec: -80° 00' 00\"",
-    f"2026-12-13T12:48:07.5502|INFO|SequenceItem.cs|Run|208|Starting {DSO}, Items[CREATED]: 7, , Target: HEV-P42 RA: 02:31:48; Dec: 89° 15' 36\"",
+    f"2026-12-13T12:48:07.5502|INFO|SequenceItem.cs|Run|208|Starting {DSO}, Items[CREATED]: 7, , Target: omega centauri HEV-P42 RA: 02:31:48; Dec: 89° 15' 36\"",
     r"2026-12-13T12:48:07.8917|INFO|BaseImageData.cs|SaveToDisk|346|Saved image to C:\img\HEV-T512\LIGHT_0000.fits",
     r"2026-12-13T12:48:08.8696|INFO|BaseImageData.cs|SaveToDisk|346|Saved image to C:\img\HEV-P42\LIGHT_0000.fits",
-    f"2026-12-13T12:48:14.6219|INFO|SequenceItem.cs|Run|254|Finishing {DSO}, Items[FAILED]: 2, , Target: HEV-P42 RA: 02:31:48; Dec: 89° 15' 36\"",
+    f"2026-12-13T12:48:14.6219|INFO|SequenceItem.cs|Run|254|Finishing {DSO}, Items[FAILED]: 2, , Target: omega centauri HEV-P42 RA: 02:31:48; Dec: 89° 15' 36\"",
     r"2026-12-13T12:48:15.0000|INFO|BaseImageData.cs|SaveToDisk|346|Saved image to C:\img\HEV-P42\LIGHT_0001.fits",
     "2026-12-13T12:49:15.8358|INFO|Sequence2VM.cs|StartSequence|548|Advanced Sequence finished",
     "2026-12-13T12:49:15.8359|INFO|Sequence2VM.cs|StartSequence|554|Quitting application after sequence is finished",
@@ -45,7 +45,7 @@ def test_parse_log_lines():
     ]
     finished = [e for e in evs if e.kind == "target_finished"]
     assert [(e.target, e.status) for e in finished] == [
-        ("HEV-T512", "finished"), ("HEV-T513", "skipped"), ("HEV-P42", "failed")]
+        ("HEV-T512", "finished"), ("HEV-T513", "skipped"), ("omega centauri HEV-P42", "failed")]
     assert finished[0].items == {"SKIPPED": 2, "FAILED": 2, "FINISHED": 1}
     assert evs[7].path == r"C:\img\HEV-T512\LIGHT_0000.fits"
     assert evs[2].message.startswith("Instruction Slew and center failed")

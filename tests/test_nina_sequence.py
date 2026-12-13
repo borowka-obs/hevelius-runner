@@ -56,6 +56,18 @@ def test_target_names_round_trip():
     assert ns.parse_target_name("HEV-T512") == ("task", 512)
     assert ns.parse_target_name(r"y:\astro\HEV-P42\Ha\2026-12-13_HEV-P42_Ha_300.00s_LIGHT_0001.fits") == ("project", 42)
     assert ns.parse_target_name("M31") is None
+    assert ns.parse_target_name("omega centauri HEV-P2") == ("project", 2)
+    assert ns.parse_target_name(r"y:\astro\omega centauri HEV-P2\R\x.fits") == ("project", 2)
+
+
+def test_target_name_with_object_name():
+    assert ns.target_name("project", 2, "omega centauri") == "omega centauri HEV-P2"
+    assert ns.target_name("task", 5, "  M 31  ") == "M 31 HEV-T5"
+    assert ns.target_name("task", 5, "") == "HEV-T5"
+    # ASCII only, no path or file pattern characters
+    assert ns.target_name("project", 3, "Ω Cen: core/halo $$x") == "Cen- core-halo -x HEV-P3"
+    assert ns.target_name("project", 4, "Mgławica Kraba") == "Mglawica Kraba HEV-P4"
+    assert len(ns.target_name("project", 1, "x" * 200)) == ns.MAX_NAME_LEN + len(" HEV-P1")
     assert ns.parse_target_name(None) is None
 
 
@@ -63,9 +75,9 @@ def test_targets_from_plan_tasks_and_projects():
     targets, skipped = ns.targets_from_plan(_plan(), open_ended_frames=4)
     assert skipped == []
     t, p = targets
-    assert (t.target_name, t.label) == ("HEV-T512", "M31 (task 512)")
+    assert (t.target_name, t.label) == ("M31 HEV-T512", "M31 (task 512)")
     assert [(e.filter, e.exposure, e.count, e.binning) for e in t.exposures] == [("R", 60.0, 1, 2)]
-    assert (p.target_name, p.position_angle) == ("HEV-P42", 90.0)
+    assert (p.target_name, p.position_angle) == ("Horsehead HEV-P42", 90.0)
     # done (L) and inactive (SII) subframes are left out; open-ended OIII gets open_ended_frames
     assert [(e.filter, e.count, e.subframe_id) for e in p.exposures] == [("Ha", 7, 7), ("OIII", 4, 8)]
 
@@ -74,7 +86,7 @@ def test_targets_from_plan_filters_and_bad_items():
     plan = _plan()
     plan["items"].append({"kind": "task", "task": {"task_id": 9, "object": "X", "ra": None, "decl": 1}})
     targets, skipped = ns.targets_from_plan(plan, allowed_filters=["L", "Ha"])
-    assert [t.target_name for t in targets] == ["HEV-P42"]
+    assert [t.target_name for t in targets] == ["Horsehead HEV-P42"]
     assert [e.filter for e in targets[0].exposures] == ["Ha"]
     reasons = dict(skipped)
     assert "not on this telescope" in reasons["M31 (task 512)"]
@@ -106,7 +118,7 @@ def test_build_from_hakos_skeleton():
     assert _types(end) == _types(before["Items"]["$values"][2])
 
     dsos = _targets_area(seq)
-    assert ns.sequence_target_names(seq) == ["HEV-T512", "HEV-P42"]
+    assert ns.sequence_target_names(seq) == ["M31 HEV-T512", "Horsehead HEV-P42"]
     task, project = dsos
     assert task["Name"] == "M31 (task 512)"
     assert task["Parent"] == {"$ref": area["$id"]}

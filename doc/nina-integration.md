@@ -260,7 +260,10 @@ What the runner does now (`nina sequence`, `nina run`, `nina report`; see [usage
   *Loop while Above Horizon* doesn't repeat until it sets. Run-state fields are reset everywhere,
   `$id`s renumbered, and `$ref`s that pointed into the removed template target (possible from
   the End area) replaced by copies of the object.
-- **Ids:** a task is `HEV-T<task_id>`. A project is **one** target `HEV-P<project_id>` with one
+- **Target names:** `<name> HEV-T<task_id>` / `<name> HEV-P<project_id>` (e.g.
+  `omega centauri HEV-P2`), so a multi-night project keeps one readable folder; frames are
+  matched by the `HEV-…` part. The log line `… Target: <name> RA: …` allows spaces in the name.
+  A project is **one** target with one
   exposure block per pending subframe, so it gets one slew and centring instead of one per
   filter; the subframe is found from the frame's filter and exposure time, as
   `volumes --projects` already does. This replaces the `HEV-P42-S7` form suggested above.
