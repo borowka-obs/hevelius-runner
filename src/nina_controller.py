@@ -170,6 +170,7 @@ class NinaRunResult:
     started: bool
     finished: bool  # the log reached "Advanced Sequence finished"
     elapsed_s: float
+    left_open: bool = False  # keep_open: NINA still runs after the sequence
     events: List[NinaEvent] = field(default_factory=list)
 
 
@@ -184,6 +185,8 @@ class NinaLauncher:
         poll_interval: float = 2.0,
         popen: Callable[..., subprocess.Popen] = subprocess.Popen,
         running: Callable[[], Sequence[psutil.Process]] = running_nina_processes,
+        keep_open: bool = False,
+        finish_grace: float = 15.0,
     ):
         self.executable = Path(str(executable)) if executable else None
         self.profile_id = str(profile_id or "").strip()
@@ -193,10 +196,16 @@ class NinaLauncher:
         self.poll_interval = poll_interval
         self._popen = popen
         self._running = running
+        self.keep_open = keep_open
+        # keep_open: how long to keep reading the log after the sequence ends, for the
+        # images NINA saves in the background
+        self.finish_grace = finish_grace
         self.process: Optional[subprocess.Popen] = None
 
     def command(self, sequence: Path) -> List[str]:
-        return [str(self.executable), "-p", self.profile_id, "-s", str(sequence), "-r", "-x"]
+        cmd = [str(self.executable), "-p", self.profile_id, "-s", str(sequence), "-r"]
+        # -x quits NINA when the sequence ends; without it NINA stays open for inspection
+        return cmd if self.keep_open else cmd + ["-x"]
 
     def preflight(self, sequence: Path) -> None:
         """Every check that can be done before NINA starts. Raises NinaError."""
@@ -226,7 +235,8 @@ class NinaLauncher:
         should_stop: Optional[Callable[[], bool]] = None,
     ) -> NinaRunResult:
         """
-        Start NINA on ``sequence`` and block until it exits, passing log events to
+        Start NINA on ``sequence`` and block until it exits (with ``keep_open``: until
+        the sequence has finished; NINA is then left running), passing log events to
         ``on_event`` as they appear. Raises NinaError when NINA can't be started or
         doesn't start the sequence in time (NINA is then killed).
         """
@@ -240,6 +250,7 @@ class NinaLauncher:
         result = NinaRunResult(pid=pid, log_path=None, started=False, finished=False, elapsed_s=0.0)
         follower: Optional[LogFollower] = None
         last_error = ""
+        finished_at: Optional[float] = None
 
         def handle(lines: Iterator[str]) -> None:
             nonlocal last_error
@@ -275,6 +286,12 @@ class NinaLauncher:
                     handle(iter(follower.read_lines()))
                 if exited:
                     break
+                if self.keep_open and result.finished:
+                    finished_at = finished_at or time.monotonic()
+                    if time.monotonic() - finished_at >= self.finish_grace:
+                        result.left_open = True
+                        logger.info(f"Sequence finished; leaving NINA open (pid {pid})")
+                        break
                 if not result.started and time.monotonic() - t0 > self.start_timeout:
                     self.kill()
                     if follower is not None:

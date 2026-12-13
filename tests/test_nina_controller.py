@@ -184,3 +184,19 @@ def test_launcher_nina_exits_without_starting(tmp_path):
     launcher, _ = _launcher(tmp_path, factory)
     with pytest.raises(nc.NinaError, match="exited without starting"):
         launcher.run(HAKOS)
+
+
+def test_launcher_keep_open_leaves_nina_running(tmp_path):
+    proc = {}
+
+    def factory(logs):
+        proc["p"] = _FakeProcess(4243, logs / "x-3.2.0.9001.4243-202612.log", LOG, exit_after_polls=10**9)
+        return proc["p"]
+
+    launcher, calls = _launcher(tmp_path, factory)
+    launcher.keep_open = True
+    launcher.finish_grace = 0
+    res = launcher.run(HAKOS)
+    assert "-x" not in calls[0] and calls[0][-1] == "-r"
+    assert res.finished and res.left_open
+    assert proc["p"].returncode is None  # not killed
