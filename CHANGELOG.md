@@ -2,6 +2,10 @@
 
 0.4.0 (unreleased)
 
+- `nina run`: Ctrl+C stops NINA and exits the `run` loop instead of treating the interrupt
+  as a failed start and relaunching ~60s later; `nina run --sequence` without `--date`
+  uses the NINA "local time - 12h" night date; `parse_target_name` takes the last
+  `HEV-…` token so object names that already contain an id still match the appended one
 - New `nina` command (OS-13): `nina sequence` writes a NINA 3.2 Advanced Sequencer file for
   the night plan from the site's skeleton sequence (`nina.skeleton_sequence`: Start/End kept,
   first target cloned per plan item as `<object> HEV-T<task>` / `<project name> HEV-P<project>`, one exposure block per
