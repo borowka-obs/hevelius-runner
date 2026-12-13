@@ -8,7 +8,8 @@
   filter, counters reset); `nina run` also starts NINA with `-p <nina.profile_id> -s -r -x`
   (refusing when NINA is already open, killing it if the sequence doesn't start), follows
   NINA's log and reports frames to the backend as each target finishes; `nina report LOG`
-  does the reporting from a finished NINA log; `nina profiles` lists NINA profiles
+  does the reporting from a finished NINA log; `nina profiles` lists NINA profiles;
+  `nina run --keep-open` leaves NINA open after the sequence for inspection
 - `run` uses the new generator and launcher instead of `TaskManager.prepare_sequence_file`
   and the `-s`-only NINA start, which never ran the sequence
 - Runner script hooks are now `scripts.before_sequence` and `scripts.after_sequence`

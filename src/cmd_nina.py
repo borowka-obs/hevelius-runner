@@ -166,6 +166,7 @@ def run_sequence(
     night_date: str,
     client: Any = None,
     dry_run: bool = False,
+    keep_open: bool = False,
 ) -> Tuple[bool, int]:
     """
     Hooks + NINA + reporting for one generated sequence. Returns ``(started, code)``:
@@ -173,7 +174,9 @@ def run_sequence(
     """
     scripts = cm.get_scripts_config()
     env = {"HEVELIUS_NIGHT_DATE": night_date, "HEVELIUS_SEQUENCE": str(Path(sequence).resolve())}
-    launcher = NinaLauncher(settings.executable, settings.profile_id, start_timeout=settings.start_timeout)
+    launcher = NinaLauncher(
+        settings.executable, settings.profile_id, start_timeout=settings.start_timeout, keep_open=keep_open
+    )
     try:
         launcher.preflight(Path(sequence).resolve())
     except NinaError as e:
@@ -202,6 +205,8 @@ def run_sequence(
         print(color_segment(color, f"NINA {state} after {result.elapsed_s / 60:.0f} min (log: {result.log_path})", sys.stdout))
         if not result.finished:
             code = code or 2
+        if result.left_open:
+            print(color_segment(YELLOW, f"NINA left open (pid {result.pid}); close it before the next run.", sys.stdout))
     if failures:
         _err(f"{failures} report(s) to the backend failed; run `volumes --tasks --projects` to reconcile")
         code = code or 1
@@ -256,7 +261,10 @@ def _cmd_run(cm: ConfigManager, settings: NinaSettings, args: argparse.Namespace
         sequence, night = path, str(plan.get("night_date") or "")
     if client is None and not dry_run:
         _warn("Backend not reachable: frames will only be listed, not reported. Reconcile later with `volumes`.")
-    _started, code = run_sequence(cm, settings, sequence, night, client=client, dry_run=dry_run)
+    _started, code = run_sequence(
+        cm, settings, sequence, night, client=client, dry_run=dry_run,
+        keep_open=bool(getattr(args, "keep_open", False)),
+    )
     return code
 
 
@@ -318,6 +326,12 @@ def add_nina_parser(sub: Any) -> None:
     rp.add_argument("--sequence", help="Run this sequence file instead of generating one.")
     rp.add_argument("--dry-run", action="store_true", help="Run NINA but only print what would be reported.")
     rp.add_argument("--always", action="store_true", help="Start NINA even when the plan has no targets.")
+    rp.add_argument(
+        "--keep-open",
+        action="store_true",
+        help="Don't quit NINA when the sequence ends (no -x), to look at it afterwards. "
+        "The runner reports, runs after_sequence and exits; NINA stays open.",
+    )
 
     rep = nsub.add_parser("report", help="Report the frames of a finished NINA run from its log (recovery).")
     rep.add_argument("log", help="NINA log file (path, or a file name in %%LOCALAPPDATA%%\\NINA\\Logs).")

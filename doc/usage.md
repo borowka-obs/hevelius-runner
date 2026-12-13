@@ -124,7 +124,10 @@ does the same and then runs the night:
 Exit code 0 when the sequence finished, 2 when NINA quit before the end, 1 on errors.
 `--dry-run` runs NINA but only prints what would be reported; `--sequence FILE` runs an
 existing file instead of generating one; `--always` starts NINA even with nothing to
-observe (Start and End areas only).
+observe (Start and End areas only); `--keep-open` starts NINA without `-x`, so it stays
+open when the sequence ends and you can look at the sequence, images and logs: the runner
+waits 15 s for the last images, reports, runs `after_sequence` and exits, leaving NINA
+running (close it before the next run, or `nina run` refuses to start).
 
 If the runner stopped during the night, report the frames from NINA's log afterwards:
 
