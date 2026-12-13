@@ -102,6 +102,7 @@ def safe_name(name: Optional[str]) -> str:
         return ""
     text = str(name).translate(_NO_DECOMPOSITION)
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    text = TARGET_ID_RE.sub(" ", text)  # only the id the generator appends may look like one
     text = _UNSAFE.sub("-", text)
     text = " ".join(text.split()).strip(" .-")
     return text[:MAX_NAME_LEN].rstrip(" .-")
